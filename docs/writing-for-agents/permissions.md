@@ -79,7 +79,7 @@ Safety lives in the **tools and the pipeline**, not in withholding capability �
 # bin/hook-no-wait-loops   Claude Code PreToolUse on Bash. Exit 2 refuses, stderr is the reason.
 # Newlines become ';' so a loop split over lines still matches. `bun --watch` (a dev server) does not.
 cmd=$(jq -r '.tool_input.command // empty' | tr '\n' ';')
-if grep -qE '(^|[^[:alnum:]_-])(while|until)([^[:alnum:]_=-]|$).*[^[:alnum:]_-]do([^[:alnum:]_-]|$).*sleep|(^|[;&|[:space:]])watch[[:space:]]+-n|gh[[:space:]]+pr[[:space:]]+checks.*--watch' <<< "$cmd"; then
+if grep -qE '(^|[^[:alnum:]_-])(while|until)([^[:alnum:]_=-]|$).*sleep|(^|[;&|[:space:]])watch[[:space:]]+-n|gh[[:space:]]+pr[[:space:]]+checks.*--watch' <<< "$cmd"; then
   echo "refused: a hand-written wait loop can outlive its condition. Run the command once with run_in_background and wait for its notification, or use bin/pr-wait <pr> (exit 0 green, 1 red, 3 merged/closed, 4 deadline)." >&2
   exit 2
 fi
@@ -90,7 +90,7 @@ fi
   { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/bin/hook-no-wait-loops" } ] } ] } }
 ```
 
-It matches keywords at any non-word boundary, not parsed shell, so it errs toward refusing: every `while`/`until` … `do` … `sleep` form (`while(true)`, `do(`, `do<`) is caught, and a quoted mention (`echo 'gh pr checks --watch'`) is refused too, and the agent rewords it. A refusal costs one rewrite; a missed loop costs hours. It passes the table: the failure recurs; it is milliseconds; it is silent on every other command; it lives in the repo. Row 2 holds differently here: the gate cannot catch a run that never ends, so the backstop is the reaper in [repo and box hygiene](../ai-agents/multi-agent-ops.md#-repo-and-box-hygiene), plus the rule that every agent stops the background work it started before its final report.
+It matches keywords at any non-word boundary, not parsed shell, so it errs toward refusing: any `while`/`until` with a `sleep` after it is caught, in the condition or the body (`while sleep 30; do …`, `while(true)`, `do(`, `do<`), and a quoted mention (`echo 'gh pr checks --watch'`) is refused too, and the agent rewords it. A refusal costs one rewrite; a missed loop costs hours. It passes the table: the failure recurs; it is milliseconds; it is silent on every other command; it lives in the repo. Row 2 holds differently here: the gate cannot catch a run that never ends, so the backstop is the reaper in [repo and box hygiene](../ai-agents/multi-agent-ops.md#-repo-and-box-hygiene), plus the rule that every agent stops the background work it started before its final report.
 
 Not earned, ever: format-on-save (the gate's autofix does it), policy or approval logic, anything whose only output is advice. Automated behaviour ("always lint before commit") → a `CLAUDE.md` rule + the gate in CI that fails if it didn't happen. Mechanical checks → a [lint guard](guards-and-gotchas.md) inside `bin/check`.
 
