@@ -144,6 +144,7 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [opportunistic-improvement.md](docs/workflow/opportunistic-improvement.md) — 🎯 **take the opportunity** — fold in what rides a cost already paid; never schema, id schemes, renames or money code; never add risk to a cutover
 - [data-risk-ladder.md](docs/workflow/data-risk-ladder.md) — 🪜 **the data-risk ladder** — stop writers, prove zero writes, back up, verify by restore, switch; fix forward, never revert
 - [decision-records.md](docs/workflow/decision-records.md) — 🧭 one record per one-way door — rejected options written down so agents stop re-proposing them
+- [changelog.md](docs/workflow/changelog.md) — 📜 **a changelog is an index once it grows** — one file per release, entries in the same PR, `bin/bump` validates before it writes
 
 ## 🤝 How to use this repo
 
