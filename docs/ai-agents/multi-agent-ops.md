@@ -134,9 +134,62 @@ Take several runs on real input, record N, the p99 and the maximum with the date
 | watchers and dev servers | one per checkout, outside the budget, on purpose |
 | containers, which run under the Docker daemon (`peak-mb` misses them too) | `docker stats` for the weight, `--memory` for the cap |
 
+## 🔢 Worker count: the smaller of CPU and memory
+
+**Workers = min(CPU side, memory side).** A pool sized from cores alone OOMs a box with few gigabytes per core; one sized from RAM alone oversubscribes a box with many.
+
+| Side | Read | Never |
+|---|---|---|
+| **CPU** | the cgroup's `cpu.max` quota when set, else the cores available now (`dev-jobs` below) | `nproc` alone: it reports the host's cores inside a CPU-capped container |
+| **Memory** | (`memory.max` up the cgroup chain, else host RAM, **minus a reserve** for the parent process, the editor, the sessions) ÷ the **measured per-worker peak** | `os.totalmem()` or `free` alone: both read the host, not the cgroup the run lives in |
+
+**Print the plan line** before the first worker starts, so a slow or killed run explains itself:
+
+```
+test: 6 workers = min(cpu 12, mem 9.5 GiB / 1.4 GiB per worker)
+```
+
+**Per-worker peak = the increment per added worker, never the heap ceiling.** Run with 1, 2 and 4 workers and take the slope of the cgroup peak. Example: a JVM test worker started with `-Xmx2g` added about 0.8 GiB per worker; budgeting it at the 2 GiB ceiling forced 1 worker and made the gate about 40% slower. Measure under a real cap, so the number includes what the kernel actually charges (cgroup v2, `memory.peak` needs Linux 5.19+; as of 2026-11 checked with a 300 MiB allocation reading `peak 305 MiB`):
+
+```bash
+# The read runs inside the same scope: the scope's cgroup is gone once the command exits.
+systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0 -- bash -c '
+  bin/test; status=$?
+  echo "peak $(( $(cat "/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.peak") / 1048576 )) MiB" >&2
+  exit $status'
+```
+
+`MemorySwapMax=0` makes an over-budget run die at the cap instead of swapping its way to a misleading pass. Record the figure, its date and the command beside the worker formula; re-measure when a run exceeds it.
+
+### Two modes: shared machine, dedicated runner
+
+| Mode | Where | Budget |
+|---|---|---|
+| **Shared** | laptops, shared build boxes, agent fleets: anything another session also uses | a run budget of about 8-10 GB; about 16 GB only for a compile-heavy step; through the [memory ledger](#-memory-one-ledger-per-machine) |
+| **Dedicated CI** | a runner that runs this job and nothing else | **the whole runner**: every CPU, all its RAM. CI bills by the minute, so the fastest run is the cheapest |
+
+| Rule | Fails when |
+|---|---|
+| **Key CI mode on the provider's own variables, and only for a runner it hosts** (`GITHUB_ACTIONS=true` + `RUNNER_ENVIRONMENT=github-hosted`); a self-hosted runner is shared unless its own config says dedicated | a bare `CI=true`, which many dev shells and tools set, turns a laptop into "use everything"; two self-hosted runners on one box each take the whole box |
+| **A cap in CI needs a named reason**: a shared database, a timing-sensitive suite, a rate-limited service. Write it beside the cap | a cap copied from the laptop config halves the runner nobody else uses |
+| **Measure before assuming more is faster** | more workers on a 2-vCPU runner ran slower; a boot-dominated e2e suite did not speed up at all |
+
+### "Too heavy" is a repo defect first
+
+**A gate that does not fit the budget is a defect in the repo or the gate before it is a hardware purchase.** Find what made it heavy: a worker pool sized by ceiling, a full-repo typecheck per seat, a test that boots the whole stack.
+
+In an agent team the memory tail usually comes from **N agents each running a heavy check at the same moment**, not from one script:
+
+| Rule | Mechanism |
+|---|---|
+| **One queue per machine for heavy commands** | reuse the existing ledger (`box-run`), never a second semaphore: two queues on one box are two budgets, and each admits work the other already counted |
+| **Scoped checks per agent** | its own files, concurrency 1 → [who runs which checks](hive-mind.md#-who-runs-which-checks) |
+| **One full gate, by the lead** | once, before the PR |
+| **Team width bounded by memory** | seats × the measured session size fits the half of RAM the ledger does not admit |
+
 ## ⚙️ CPU: cap locally, every core in CI
 
-**A dev box is shared; a CI runner runs nothing else.** Cap native tools too, or the cap stops at your test runner.
+**A dev box is shared; a CI runner runs nothing else.** Cap native tools too, or the cap stops at your test runner. `dev-jobs` is the CPU side of the formula above. It sees only the cgroups it can read: inside a private cgroup namespace an ancestor's quota is invisible, so pass an explicit CPU budget there instead of trusting the probe.
 
 ```bash
 #!/usr/bin/env bash
@@ -145,11 +198,19 @@ set -euo pipefail
 own=${1:-0} cap=4 floor=2
 
 cores=$(nproc)
-if read -r quota period 2>/dev/null </sys/fs/cgroup/cpu.max && [ "$quota" != max ]; then
-  limit=$((quota / period)); [ "$limit" -ge 1 ] || limit=1
-  [ "$limit" -ge "$cores" ] || cores=$limit
-fi
-case ${CI:-} in true | 1) echo "$cores"; exit 0 ;; esac
+# The tightest cpu.max quota up this process's cgroup chain, not just the root's.
+cg=$(sed -n 's/^0:://p' /proc/self/cgroup)
+while :; do
+  if read -r quota period 2>/dev/null <"/sys/fs/cgroup$cg/cpu.max" && [ "$quota" != max ]; then
+    limit=$((quota / period)); [ "$limit" -ge 1 ] || limit=1
+    [ "$limit" -ge "$cores" ] || cores=$limit
+  fi
+  if [ -z "$cg" ] || [ "$cg" = / ]; then break; fi
+  cg=${cg%/*}
+done
+# Dedicated only on a provider-hosted runner: a bare CI=true is set by dev shells too, and
+# GITHUB_ACTIONS alone is also set on self-hosted runners that may share a box.
+[ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] || { echo "$cores"; exit 0; }
 
 psi() { awk '/^some/ { sub("total=", "", $5); print $5 }' /proc/pressure/cpu 2>/dev/null || true; }
 p0=$(psi) t0=$(date +%s%N)
@@ -232,6 +293,13 @@ export GOMAXPROCS=4 RAYON_NUM_THREADS=4     # locally only; Go and Rust tools ot
 | **Remove scratch clones** | `reap-clone` |
 | **Sweep orphan processes** | end a run by killing its [whole process group](orchestration.md#-the-loops-exit--done-a-machine-can-judge); `orphans` finds what escaped. Review before `kill`: an editor's helper can match too |
 | **Keep the next green PR level with `main`** | `level-next`, on a schedule or after each merge, so a merge bot requiring the current tip can take it |
+| **Tooling that creates a worktree leaves no orphan branch** | the script that runs `git worktree add -b` deletes that branch when it removes the tree and the branch is merged or empty; a failed `add` deletes the branch it just made |
+| **Clean merged local branches automatically** | after each merge, the same tip-merged-through-a-PR test as `prune-merged`, run against local refs |
+| **Aggressive local cleanup is a personal-machine policy** | e.g. local branches with no PR, untouched for a week. Before deleting local-only commits: `git bundle create <file> <branch>` + `git bundle verify <file>`, then delete |
+| **Shared and product defaults stay conservative** (e.g. 60 days) | they delete other people's work; a personal week is not a team default |
+| **Pace remote branch deletes** | a bulk delete is one push each: it trips the forge's API rate limit and fires a webhook per branch, which can start work in every bot listening. Small batches, a pause between them, stop on a 403 |
+| **Reap orphaned wait loops** | a `while`/`until` loop around `sleep` whose agent is gone runs for hours: list them with `pgrep -af sleep` and walk to the parent shell; kill that shell and its `sleep` child by PID only after confirming the run that started it has ended (its agent session is gone, not merely that the parent is init: a loop started as a user service has `systemd` as its parent from birth). Never kill the process group: a loop started without job control shares it with the coordinator and its siblings. The rule that stops new ones → [permissions: hooks](../writing-for-agents/permissions.md#-when-a-hook-is-earned) |
+| **Every agent stops the background work it started before its final report** | a watcher, server or wait left running outlives the report; the coordinator stops agents that have finished |
 
 `level-next` moves **one** PR because each merge moves `main` again: updating all N re-runs CI N times for one merge.
 

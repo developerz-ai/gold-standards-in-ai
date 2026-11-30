@@ -91,7 +91,7 @@ Rules that make faking cheap:
 
 The suite is the agent's inner loop — it should saturate the machine, not one core of it.
 
-- **Run test files in parallel by default** (Bun does; most runners need a flag). Workers = cores; leave one or two for the dev stack if it's up.
+- **Run test files in parallel by default** (Bun does; most runners need a flag). Workers = **min(CPU side, memory side)**, read from the cgroup and the measured per-worker peak, never `nproc` or host RAM alone; on a dedicated CI runner that is the whole runner → [worker count](../ai-agents/multi-agent-ops.md#-worker-count-the-smaller-of-cpu-and-memory).
 - **Fan out workspaces too**, not just files: run each package's suite concurrently rather than sequentially. On a 14-workspace monorepo that alone is most of the win.
 - **Unit tests must be embarrassingly parallel** — no shared files, no fixed ports, no global singletons, no order dependencies. Any test that only passes when it runs first is a bug.
 - **Shard across CI runners** for the long tail, and **size the runner to the job** (a formatter on 2 vCPU, the full suite on 8–16) → [smart-builds](../developer-experience/smart-builds.md#4-cache-everything-that-didnt-change).
@@ -151,7 +151,7 @@ Convert the task to a failing test first:
 - "Add validation" → tests for invalid inputs → make them pass.
 - "Refactor X" → tests green before AND after.
 
-**A reproducing test counts only once it ran RED on the unfixed code** — executed, and failing for the bug's reason (not a typo, a missing import, a broken fixture). Written-but-never-run, or first run after the fix, proves nothing: it may pass on the old code too. Paste the red run in the PR.
+**A reproducing test counts only once it ran RED on the unfixed code** — executed, and failing for the bug's reason (not a typo, a missing import, a broken fixture). Written-but-never-run, or first run after the fix, proves nothing: it may pass on the old code too. Paste the red run in the PR. A test written after the fix earns the same proof: restore the old behaviour (or mutate the fix) and watch it go red for the bug's reason, then put the fix back.
 
 This is the engine behind [goal-driven execution](../writing-for-agents/behavioral-rules.md) — the agent loops edit→run→check until green.
 

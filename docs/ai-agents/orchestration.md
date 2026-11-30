@@ -55,6 +55,8 @@ The loop converges or spins on one thing: its exit condition. Write it before th
 | **A separate checker runs acceptance** — a different agent/process, deterministic tools (tests, diff, typecheck), not "looks right" | Grading your own homework inflates → [../writing-for-agents/reviewer-agents.md](../writing-for-agents/reviewer-agents.md) |
 | **Every question answered before launch** — ambiguities resolved in the plan | An unattended loop never stops to ask; it runs the wrong reading to the end |
 | **Stop only after N consecutive "done" signals** (e.g. 3 iterations in a row find nothing left) | One premature "done" ends a run with work left |
+| **A fixer refused one file declines that item only** and keeps fixing the rest | a "stop the round" instruction on one refusal stalls every other item in the round |
+| **A finding whose only fix is in a path the bot may not touch ends early**, filed as its own task for whoever owns that path | the bot loops on an unreachable fix until a timeout kills the run |
 | **Non-progress kills it, not a retry count** — same failure fingerprint, no new state, identical calls → stop and report ([stall rule](agent-work-limits.md#the-one-bound-that-stays-lack-of-progress)) | A cap kills honest slow work and lets fast spinning through |
 
 The human step is **PR review** — the loop opens PRs, it does not sign off its own work. Kill the **whole process group**, never just the parent; a missed heartbeat = stall.

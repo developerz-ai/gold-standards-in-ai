@@ -41,7 +41,7 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [writing-for-agents/README.md](docs/writing-for-agents/README.md) — the index
 - [claude-md.md](docs/writing-for-agents/claude-md.md) — 🗂️ `CLAUDE.md`, the project brain
 - [skills-commands-agents.md](docs/writing-for-agents/skills-commands-agents.md) — 🧩 skills, slash commands & subagents
-- [permissions.md](docs/writing-for-agents/permissions.md) — 🔓 **full power, zero prompts** — quality in `bin/check` + CI; a hook only when a named failure earns it
+- [permissions.md](docs/writing-for-agents/permissions.md) — 🔓 **full power, zero prompts** — quality in `bin/check` + CI; a hook only when a named failure earns it (e.g. refusing wait loops that never end)
 - [memory-and-mcp.md](docs/writing-for-agents/memory-and-mcp.md) — 🧠 memory & 🔌 MCP servers
 - [compressed-config.md](docs/writing-for-agents/compressed-config.md) — 🗜️ write config that costs fewer tokens
 - [behavioral-rules.md](docs/writing-for-agents/behavioral-rules.md) — 🎯 steer *how* the agent codes
@@ -91,8 +91,8 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [ai-agents/README.md](docs/ai-agents/README.md) — the index
 - [agent-sdk.md](docs/ai-agents/agent-sdk.md) — 🧬 building agents with the AI Agent SDK
 - [orchestration.md](docs/ai-agents/orchestration.md) — 🎼 Planner → Worker → Reviewer, AI Task Master, z.ai subs
-- [hive-mind.md](docs/ai-agents/hive-mind.md) — 🐝 many agents, **one file-set lock**: when to hive, **worktrees: when**, the WHY + 9-point brief
-- [multi-agent-ops.md](docs/ai-agents/multi-agent-ops.md) — 🧰 **many agents, one machine** — memory ledger, core cap, PSI, branch/image hygiene, verify `main` after merge
+- [hive-mind.md](docs/ai-agents/hive-mind.md) — 🐝 many agents, **one file-set lock**: when to hive, **worktrees: when**, the WHY + 9-point brief, rules from many-agent runs
+- [multi-agent-ops.md](docs/ai-agents/multi-agent-ops.md) — 🧰 **many agents, one machine** — memory ledger, **workers = min(CPU, memory)**, shared vs dedicated-CI mode, core cap, PSI, branch/image hygiene, verify `main` after merge
 - [tools-and-mcp.md](docs/ai-agents/tools-and-mcp.md) — 🔧 tool design + MCP integration
 - [mcp-docs-for-agents.md](docs/ai-agents/mcp-docs-for-agents.md) — 📖 **teach *their* agent to use *your* MCP server** — recipes as advice not scripts, the `docs` tool, editable markdown
 - [mcp-write-safety.md](docs/ai-agents/mcp-write-safety.md) — 🛡️ **MCP writes hosts trust** — read/write/delete split + annotations, `live:false` previews, required `confirmed_by_user` on destructive commits
