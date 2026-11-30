@@ -76,24 +76,30 @@ Group entries under Keep a Changelog's types: `### Added` · `### Changed` · `#
 - Diagnostics-only and docs-only changes still get an entry, and the entry says that outcomes are unchanged.
 
 ## 🔧 Tooling contract
-### `bin/bump X.Y.Z`
-Moves every copy of the version, then proves the result. It does not write prose, commit or tag; those stay deliberate.
+Two scripts: `bin/bump X.Y.Z` moves every copy of the version and the notes (it never writes prose, commits or tags), and `bin/verify-version [vX.Y.Z]` proves the tree agrees. A one-off split tool does the migration. No copy-paste code here: these scripts write tracked files and read paths from Markdown, so a half-hardened snippet is worse than none.
 
-| Step | Behaviour |
-|---|---|
-| 1. Validate everything first | semver shape; `unreleased.md` opens with `# Unreleased`; the index has its Unreleased row; `X.Y.Z.md` and its index row are both absent (a fresh release) or both present (a rerun). Any other state → refuse, **nothing written** |
-| 2. Stage | copy the tracked tree to `stage=$(mktemp -d)`; every write below goes to `$stage`, never to the checkout |
-| 3. Version copies | source constant, every manifest, lockfile workspace entries, image label |
-| 4. Notes | `unreleased.md` body → `docs/changelog/X.Y.Z.md` under `# X.Y.Z — YYYY-MM-DD` (UTC); `unreleased.md` reset to `# Unreleased` |
-| 5. Index | inserts the row at its **SemVer position** in the descending row list, and `[X.Y.Z]: …/releases/tag/vX.Y.Z` at its position in the ascending definitions. A new highest version lands directly below Unreleased; `2.83.2` cut after `2.84.0` lands below the `2.84.0` row |
-| 6. Prove the staged tree | `VERIFY_VERSION_OFFLINE=1 "$stage"/bin/verify-version vX.Y.Z`; a refusal deletes `$stage` and exits, the checkout untouched |
-| 7. Install | only now `cat` each changed staged file over its original, then delete `$stage` |
-| Rerun | same version twice → no change |
+**Reference implementation** — [developerz-ai/multi-ai-router](https://github.com/developerz-ai/multi-ai-router) (As of 2026-11, after its PR #587): `bin/bump`, `bin/verify-version`, `bin/lib/semver.awk`. Read those before writing your own.
 
-- Proving before installing is what makes "a refusal leaves the tree byte-unchanged" true. A missing older release file, a duplicate row or a misordered definition fails step 6 and the checkout never sees a half-written index.
-- Copy with `git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$stage"`: tracked files only, symlinks kept as symlinks.
-- Write files without `sed -i`: its flag differs between GNU and BSD sed. Write to a temp file, then `cat` it over the target.
-- A file that exists but isn't listed (or a row with no file) is a half-made release that the script didn't make, so refuse and hand it to a human.
+### ✅ Requirements checklist
+Every item is a refusal or a guarantee a real implementation must meet, and a test should pin it.
+
+| Area | Requirement | Fails when |
+|---|---|---|
+| Validate first | semver shape; `unreleased.md` opens with `# Unreleased`; the index has its Unreleased row; `X.Y.Z.md` and its row both absent (fresh) or both present (rerun). Any other state → refuse, nothing written | a refused bump has already touched a file |
+| Stage → verify → install | build the whole proposed tree in a staging dir; run the offline `bin/verify-version vX.Y.Z` against it; only then install. Install atomically — temp file in the target's directory + `mv` — and on **any** failure (disk full included) restore every original already replaced | a missing older release file or a full disk leaves a half-written index |
+| Rerun | the same version twice → byte-identical tree | a rerun duplicates a row or a definition |
+| Symlinks | refuse a symlinked write target **and** any symlinked parent, `docs/` and `docs/changelog/` included | a write follows a link out of the repo |
+| Containment | resolve every read and write path and refuse one outside the repo root; no `..` survives | `../` in an index row reaches another file |
+| Filenames | derive `docs/changelog/<v>.md` only from a version that passed a strict SemVer 2.0.0 regex (no build metadata, no leading zeros); never from a row's link text; read paths literally (quoted, `--`, no globbing) | a crafted row makes the tool read or write an arbitrary file |
+| Index order | rows in descending SemVer, link definitions in ascending SemVer (a pre-release sorts before its final). A maintenance release goes to its SemVer position: `2.83.2` cut after `2.84.0` lands below the `2.84.0` row, not at the top | the row or the definition is appended |
+| Legacy anchors | every migrated row keeps its old heading's GitHub slug as `<a id>`, tagged or not; an untagged row omits only the tag link and its definition | an old `CHANGELOG.md#…` link stops landing |
+| Rebase links | on the move into `docs/changelog/`, rebase every relative destination — inline links **and** reference definitions, including definitions carried into a note | a carried `[x]: docs/idea/x.md` 404s from its new home |
+| Carry definitions | a note keeps every reference definition it uses (`[x][2.83.0]`, `[#512]`), copied into its file; the reassembly removes exactly what was carried | a moved note renders literal brackets |
+| Parse definitions | full CommonMark reference definitions: case-insensitive labels, `<…>` destinations, optional titles, destination or title on the next line | a two-line definition is missed or half-copied |
+| Reassembly | rebuild the pre-split file from the parts, undoing exactly the split's rewrites, and diff it byte-for-byte against the last pre-split commit | the split drops or alters a line |
+| Link check | resolve every relative link and definition from the note's **new** location; check `#fragment` targets against the target's migrated headings and `<a id>` anchors, not just that the file exists | a missed rebase reassembles cleanly and still 404s |
+| Offline before the tag | the bump and `bin/check` run `bin/verify-version` offline; the tag-existence check runs online in the release workflow | a fresh bump checks a tag that does not exist yet |
+| Portability | POSIX `sh` + `sed`/`grep`/`awk`/`jq`; no `sed -i` (GNU and BSD flags differ); runs on a cold checkout in about a second, before install | the gate needs the toolchain it is meant to vet |
 
 ### `bin/verify-version [vX.Y.Z]`
 Run it in `bin/check`, and in the release workflow before a single layer is built.
@@ -114,90 +120,19 @@ Run it in `bin/check`, and in the release workflow before a single layer is buil
 | a listed file is missing, listed twice, or opens with another version | the index lies |
 | a file in `docs/changelog/` is not listed | the notes are orphaned |
 | a tagged row without its `[vX.Y.Z][X.Y.Z]` link, or a link with no row showing it | the reference renders as literal brackets |
-| link definitions out of ascending semver order (a pre-release sorts before its final) | an insert was misplaced |
-| a link naming a tag that origin doesn't serve (skip only with an explicit offline flag, which prints a warning) | a 404 release link |
+| link definitions out of ascending semver order | an insert was misplaced |
+| a link naming a tag that origin doesn't serve (unless offline, with a warning) | a 404 release link |
 | tag argument ≠ the source version | publishes an image whose `/healthz` says the old version |
-
-Pure shell (`sed`, `grep`, `awk`, `jq`) runs on a cold checkout in about a second, before install.
 
 ## ✂️ Splitting an existing file
 1. Cut at each `## [X.Y.Z]` heading. Each part is that section's lines **verbatim**, with only its heading rewritten to `# X.Y.Z — date`.
-2. **Rebase relative links.** From `docs/changelog/`, `docs/idea/x.md` becomes `../idea/x.md` and `README.md` becomes `../../README.md`.
-3. **Carry reference definitions.** A note that uses `[v2.83.0][2.83.0]` or `[#512]` renders literal brackets once its definitions live only in `CHANGELOG.md`. Append every definition the note uses to the end of its file, below the marker line `<!-- carried link definitions -->`, verbatim. Keep the originals in `CHANGELOG.md` as well.
-4. Write the index rows with the old slugs as `<a id>`, tagged or not, and keep the link definitions verbatim.
-5. **Prove it with a reassembly diff**, before the PR adds its own entry.
-6. **Prove every relative link resolves** from the note's new location. The diff undoes the rebase, so a missed rebase reassembles cleanly and still 404s.
-7. Repoint everything that says "add to `CHANGELOG.md`": `CLAUDE.md`, `CONTRIBUTING.md`, release docs, bot schedules, PR templates.
+2. Rebase relative destinations: from `docs/changelog/`, `docs/idea/x.md` becomes `../idea/x.md` and `README.md` becomes `../../README.md`.
+3. Carry the reference definitions each note uses into its file, rebased the same way.
+4. Write the index rows with the old slugs as `<a id>`, tagged or not; keep the link definitions in `CHANGELOG.md`.
+5. Prove it: the reassembly diff is empty and the link check passes, before the PR adds its own entry.
+6. Repoint everything that says "add to `CHANGELOG.md`": `CLAUDE.md`, `CONTRIBUTING.md`, release docs, bot schedules, PR templates.
 
-Carry the definitions (step 3), after the cut, before the PR:
-
-```sh
-#!/bin/sh
-# Append to each release note the CHANGELOG.md link definitions it references.
-set -eu
-defs=$(grep -E '^\[[^]]+\]: ' CHANGELOG.md) || exit 0
-for f in docs/changelog/*.md; do
-  [ -f "$f" ] && [ ! -L "$f" ] || { echo "not a regular file: $f" >&2; exit 1; }
-  used=$(printf '%s\n' "$defs" | while IFS= read -r d; do
-    label=${d%%]:*}]
-    grep -qiF -- "$label" "$f" && printf '%s\n' "$d"
-  done) || true
-  [ -n "$used" ] || continue
-  { printf '<!-- carried link definitions -->\n'; printf '%s\n' "$used"; } >>"$f"
-done
-```
-
-Reassemble (step 5). Filenames come from validated versions, never from the row's link text:
-
-```sh
-#!/bin/sh
-# Rebuild the pre-split CHANGELOG.md from the parts; an empty diff means the split lost nothing.
-# Undo exactly what the split did: adjust the heading and link rewrites to match yours.
-set -euf
-base=${1:?usage: reassemble <last-pre-split-commit>}
-semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
-die() { echo "reassemble: $*" >&2; exit 1; }
-[ -d docs/changelog ] && [ ! -L docs/changelog ] || die "docs/changelog is not a real directory"
-part() { # print one note with the split undone; $1 is a path this script built
-  [ -f "$1" ] && [ ! -L "$1" ] || die "not a regular file: $1"
-  sed '/^<!-- carried link definitions -->$/,$d' -- "$1" |
-    sed -E '1s/^# Unreleased$/## [Unreleased]/; 1s/^# ([^ ]+)(.*)$/## [\1]\2/' |
-    sed -e 's|](\.\./\.\./|](|g' -e 's|](\.\./|](docs/|g'
-}
-out=$(mktemp)
-git show "$base:CHANGELOG.md" | sed '/^## \[/,$d' >"$out"
-part docs/changelog/unreleased.md >>"$out"
-grep -E '^- \[' CHANGELOG.md | grep -vF -- '- [Unreleased](' | while IFS= read -r row; do
-  v=$(printf '%s\n' "$row" | sed -nE 's/^- \[([^]]+)\].*/\1/p')
-  printf '%s\n' "$v" | grep -Eq "$semver" || die "row is not a SemVer version: $row"
-  case "$row" in "- [$v](docs/changelog/$v.md)"*) ;; *) die "row does not link docs/changelog/$v.md: $row" ;; esac
-  part "docs/changelog/$v.md"
-done >>"$out"
-grep -E '^\[[^]]+\]: ' CHANGELOG.md >>"$out"
-git show "$base:CHANGELOG.md" | diff - "$out" && echo "split is lossless"
-```
-
-- The strict SemVer regex admits no `/`, `..` or glob character, so every path is `docs/changelog/<version>.md` and nothing else; `set -f`, `--` and quoting keep it literal; a symlinked note or directory is refused rather than followed.
-
-Check links (step 6) from each note's new location:
-
-```sh
-#!/bin/sh
-# Every relative link target in docs/changelog/*.md must exist, resolved from docs/changelog/.
-set -eu
-cd docs/changelog
-bad=$(mktemp)
-for f in *.md; do
-  sed -e '/^ *```/,/^ *```/d' -e 's/`[^`]*`//g' -- "$f" |
-    { grep -oE '\]\([^) ]+|^\[[^]]+\]: [^ ]+' || true; } |
-    sed -E 's/^\]\(//; s/^\[[^]]+\]: //' |
-    while IFS= read -r t; do
-      case "$t" in http://*|https://*|mailto:*|\#*) continue ;; esac
-      [ -e "${t%%#*}" ] || { echo "$f: missing link target $t" >&2; echo x >>"$bad"; }
-    done
-done
-[ ! -s "$bad" ]
-```
+Every step is bound by the checklist above.
 
 ## 🤖 Generated changelogs
 | Situation | Do |
