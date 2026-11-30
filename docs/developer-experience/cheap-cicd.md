@@ -205,6 +205,8 @@ With several gated jobs, require one aggregator instead of each job: one check c
 | CPU, single-threaded | one core busy, the rest idle | smallest runner; fix the tool's parallelism first |
 | Disk or memory | the job fails on space, not on time | the size that carries it, and say so |
 
+**Use the whole runner you pay for.** A dedicated runner bills the minute whether its cores are busy or not: run every worker it fits (the [worker formula](../ai-agents/multi-agent-ops.md#-worker-count-the-smaller-of-cpu-and-memory) in CI mode). Keep a cap only for a named reason — a shared database, a timing-sensitive suite, a rate-limited service — and measure: more workers on a 2-vCPU runner can be slower, and a boot-dominated e2e suite does not speed up.
+
 **Write the constraint next to the label.** One E2E job stays on 4 vCPU for the 40 GiB of free disk, not the cores; unlabelled, the next cost sweep downsizes it and it fails on space.
 
 ```yaml
