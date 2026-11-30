@@ -189,7 +189,7 @@ In an agent team the memory tail usually comes from **N agents each running a he
 
 ## ⚙️ CPU: cap locally, every core in CI
 
-**A dev box is shared; a CI runner runs nothing else.** Cap native tools too, or the cap stops at your test runner. `dev-jobs` is the CPU side of the formula above.
+**A dev box is shared; a CI runner runs nothing else.** Cap native tools too, or the cap stops at your test runner. `dev-jobs` is the CPU side of the formula above. It sees only the cgroups it can read: inside a private cgroup namespace an ancestor's quota is invisible, so pass an explicit CPU budget there instead of trusting the probe.
 
 ```bash
 #!/usr/bin/env bash
@@ -298,7 +298,7 @@ export GOMAXPROCS=4 RAYON_NUM_THREADS=4     # locally only; Go and Rust tools ot
 | **Aggressive local cleanup is a personal-machine policy** | e.g. local branches with no PR, untouched for a week. Before deleting local-only commits: `git bundle create <file> <branch>` + `git bundle verify <file>`, then delete |
 | **Shared and product defaults stay conservative** (e.g. 60 days) | they delete other people's work; a personal week is not a team default |
 | **Pace remote branch deletes** | a bulk delete is one push each: it trips the forge's API rate limit and fires a webhook per branch, which can start work in every bot listening. Small batches, a pause between them, stop on a 403 |
-| **Reap orphaned wait loops** | a `while`/`until` loop around `sleep` whose agent is gone runs for hours: list them with `pgrep -af sleep` and walk to the parent shell; kill that shell and its `sleep` child by PID only after confirming its parent is init or a user `systemd` (the agent is gone). Never kill the process group: a loop started without job control shares it with the coordinator and its siblings. The rule that stops new ones → [permissions: hooks](../writing-for-agents/permissions.md#-when-a-hook-is-earned) |
+| **Reap orphaned wait loops** | a `while`/`until` loop around `sleep` whose agent is gone runs for hours: list them with `pgrep -af sleep` and walk to the parent shell; kill that shell and its `sleep` child by PID only after confirming the run that started it has ended (its agent session is gone, not merely that the parent is init: a loop started as a user service has `systemd` as its parent from birth). Never kill the process group: a loop started without job control shares it with the coordinator and its siblings. The rule that stops new ones → [permissions: hooks](../writing-for-agents/permissions.md#-when-a-hook-is-earned) |
 | **Every agent stops the background work it started before its final report** | a watcher, server or wait left running outlives the report; the coordinator stops agents that have finished |
 
 `level-next` moves **one** PR because each merge moves `main` again: updating all N re-runs CI N times for one merge.

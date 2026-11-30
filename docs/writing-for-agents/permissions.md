@@ -79,7 +79,7 @@ Safety lives in the **tools and the pipeline**, not in withholding capability â†
 # bin/hook-no-wait-loops   Claude Code PreToolUse on Bash. Exit 2 refuses, stderr is the reason.
 # Newlines become ';' so a loop split over lines still matches. `bun --watch` (a dev server) does not.
 cmd=$(jq -r '.tool_input.command // empty' | tr '\n' ';')
-if grep -qE '(while|until)[^;]*;[;[:space:]]*do.*sleep|(^|[;&|[:space:]])watch[[:space:]]+-n|gh[[:space:]]+pr[[:space:]]+checks.*--watch' <<< "$cmd"; then
+if grep -qE '(^|[;&|[:space:]])(while|until)[[:space:]].*;[;[:space:]]*do([;[:space:]]|$).*sleep|(^|[;&|[:space:]])watch[[:space:]]+-n|gh[[:space:]]+pr[[:space:]]+checks.*--watch' <<< "$cmd"; then
   echo "refused: a hand-written wait loop can outlive its condition. Run the command once with run_in_background and wait for its notification, or use bin/pr-wait <pr> (exit 0 green, 1 red, 3 merged/closed, 4 deadline)." >&2
   exit 2
 fi
