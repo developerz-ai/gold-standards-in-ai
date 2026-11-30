@@ -152,7 +152,7 @@ As of 2026-11, from runs of many parallel agents on one product.
 | **Red-first means you saw it fail.** A test written after the fix proves itself by restoring the old behaviour (or a mutation of the fix) and watching it go red → [TDD](../architecture/testing.md#tdd-where-it-fits) | the test passes on the old code too and proves nothing |
 | **A live-test fence is proved red/green locally per build, and graded in production after deploy** — the fence is a check script on the governing issue | the fence is first run by the post-deploy grader, and its first failure is its own typo |
 | **One governing issue per change**, and the PR-open gate and the merge gate apply **the same exemption rule** | the two gates disagree about *which* PRs they check: a PR passes at open and is refused at merge |
-| **After ~3 review rounds on one doc or feature, stop patching**: merge if green with no correctness bug, or shrink or delete the feature | every round answers the last round's nitpicks and adds surface for the next → [review loop](../writing-for-agents/reviewer-agents.md#-the-review-loop-fresh-eyes-every-round) |
+| **After ~3 review rounds on one doc or feature, stop patching**: merge when every required gate passes, the review verdict included, and no open finding is a correctness or security bug; otherwise shrink or delete the feature and run the gates again | every round answers the last round's nitpicks and adds surface for the next → [review loop](../writing-for-agents/reviewer-agents.md#-the-review-loop-fresh-eyes-every-round) |
 | **Report on state changes, not on every poll** — started, red, green, merged, blocked | the log fills with "still running" and the one line that mattered scrolls away |
 | **Every agent stops the background work it started before its final report; the coordinator stops agents that finished** | a watcher or wait loop outlives its agent for hours → [hygiene](multi-agent-ops.md#-repo-and-box-hygiene) |
 
@@ -161,7 +161,7 @@ As of 2026-11, from runs of many parallel agents on one product.
 | Pitfall | Do |
 |---|---|
 | A literal starting with `-` is read as an option | `grep -qF -e "$lit"` — `-e` marks the pattern, `-F` keeps it literal |
-| A multi-line literal under `-F` is a list of **alternatives**: any one line matching passes | compare exact values: `[ "$(jq -r .status <<< "$body")" = "merged" ]`, or `diff` against the expected text |
+| A multi-line literal under `-F` is a list of **alternatives**: any one line matching passes | compare exact values inside the parser: `jq -e '.status == "merged"' <<< "$body"` (`$(…)` strips trailing newlines, so a shell `=` passes `"merged\n"`), or `diff` against the expected text |
 | A regex metacharacter in a "literal" (`.`, `[`, `*`) matches more than it says | `-F` for every literal; a regex only when you mean one |
 
 ## 🧾 Report the deferred

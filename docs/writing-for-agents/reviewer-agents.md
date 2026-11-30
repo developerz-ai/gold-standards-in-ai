@@ -89,7 +89,7 @@ diff ──▶ reviewer(s), fresh context, same rubric ──▶ PASS ──▶ 
 | **Rubric = objective PASS/FAIL per criterion**: correctness, security, error handling, completeness, internal consistency, no regressions, plus a per-language row (type safety, migration safety) | Rubber-stamps or style flags → tighten the rubric, not the reviewer |
 | **Fix only what's flagged.** No drive-by refactors inside a fix round | New edits mean new surface, and the loop never converges |
 | **Stop on non-convergence**: a round that resolves nothing, or the same finding comes back twice | [Stall rule](../ai-agents/agent-work-limits.md#the-one-bound-that-stays-lack-of-progress), never a round cap. Report what's left and why |
-| **About three rounds on one doc or feature and still new findings → stop patching.** Merge if CI is green and no finding is a correctness bug, fix the rest forward; or shrink or delete the feature | Late rounds trade nitpicks for new surface; a design that keeps generating findings is the finding |
+| **About three rounds on one doc or feature and still new findings → stop patching.** Merge when every required gate passes (CI **and** the review verdict) and no open finding is a correctness or security bug, fixing the rest forward; otherwise shrink or delete the feature and re-run the gates | Late rounds trade nitpicks for new surface; a design that keeps generating findings is the finding |
 | Builder runs `bin/check` before every review round | A reviewer shouldn't spend its budget on what the gate catches |
 
 ### High stakes: two independent reviewers

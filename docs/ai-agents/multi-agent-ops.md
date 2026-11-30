@@ -170,7 +170,7 @@ systemd-run --user --scope -q -p MemoryMax=10G -p MemorySwapMax=0 -- bash -c '
 
 | Rule | Fails when |
 |---|---|
-| **Key CI mode on the provider's own variable** (`GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE`) | a bare `CI=true`, which many dev shells and tools set, turns a laptop into "use everything" |
+| **Key CI mode on the provider's own variables, and only for a runner it hosts** (`GITHUB_ACTIONS=true` + `RUNNER_ENVIRONMENT=github-hosted`); a self-hosted runner is shared unless its own config says dedicated | a bare `CI=true`, which many dev shells and tools set, turns a laptop into "use everything"; two self-hosted runners on one box each take the whole box |
 | **A cap in CI needs a named reason**: a shared database, a timing-sensitive suite, a rate-limited service. Write it beside the cap | a cap copied from the laptop config halves the runner nobody else uses |
 | **Measure before assuming more is faster** | more workers on a 2-vCPU runner ran slower; a boot-dominated e2e suite did not speed up at all |
 
@@ -198,12 +198,19 @@ set -euo pipefail
 own=${1:-0} cap=4 floor=2
 
 cores=$(nproc)
-if read -r quota period 2>/dev/null </sys/fs/cgroup/cpu.max && [ "$quota" != max ]; then
-  limit=$((quota / period)); [ "$limit" -ge 1 ] || limit=1
-  [ "$limit" -ge "$cores" ] || cores=$limit
-fi
-# The provider's own variable: a bare CI=true is set by dev shells too.
-[ -z "${GITHUB_ACTIONS:-}" ] || { echo "$cores"; exit 0; }
+# The tightest cpu.max quota up this process's cgroup chain, not just the root's.
+cg=$(sed -n 's/^0:://p' /proc/self/cgroup)
+while :; do
+  if read -r quota period 2>/dev/null <"/sys/fs/cgroup$cg/cpu.max" && [ "$quota" != max ]; then
+    limit=$((quota / period)); [ "$limit" -ge 1 ] || limit=1
+    [ "$limit" -ge "$cores" ] || cores=$limit
+  fi
+  if [ -z "$cg" ] || [ "$cg" = / ]; then break; fi
+  cg=${cg%/*}
+done
+# Dedicated only on a provider-hosted runner: a bare CI=true is set by dev shells too, and
+# GITHUB_ACTIONS alone is also set on self-hosted runners that may share a box.
+[ "${GITHUB_ACTIONS:-}" != true ] || [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ] || { echo "$cores"; exit 0; }
 
 psi() { awk '/^some/ { sub("total=", "", $5); print $5 }' /proc/pressure/cpu 2>/dev/null || true; }
 p0=$(psi) t0=$(date +%s%N)
@@ -291,7 +298,7 @@ export GOMAXPROCS=4 RAYON_NUM_THREADS=4     # locally only; Go and Rust tools ot
 | **Aggressive local cleanup is a personal-machine policy** | e.g. local branches with no PR, untouched for a week. Before deleting local-only commits: `git bundle create <file> <branch>` + `git bundle verify <file>`, then delete |
 | **Shared and product defaults stay conservative** (e.g. 60 days) | they delete other people's work; a personal week is not a team default |
 | **Pace remote branch deletes** | a bulk delete is one push each: it trips the forge's API rate limit and fires a webhook per branch, which can start work in every bot listening. Small batches, a pause between them, stop on a 403 |
-| **Reap orphaned wait loops** | a `while`/`until` loop around `sleep` whose agent is gone runs for hours: list them with `pgrep -af 'sleep'` and their parents, kill the loop's process group. The rule that stops new ones → [permissions: hooks](../writing-for-agents/permissions.md#-when-a-hook-is-earned) |
+| **Reap orphaned wait loops** | a `while`/`until` loop around `sleep` whose agent is gone runs for hours: list them with `pgrep -af sleep` and walk to the parent shell; kill that shell and its `sleep` child by PID only after confirming its parent is init or a user `systemd` (the agent is gone). Never kill the process group: a loop started without job control shares it with the coordinator and its siblings. The rule that stops new ones → [permissions: hooks](../writing-for-agents/permissions.md#-when-a-hook-is-earned) |
 | **Every agent stops the background work it started before its final report** | a watcher, server or wait left running outlives the report; the coordinator stops agents that have finished |
 
 `level-next` moves **one** PR because each merge moves `main` again: updating all N re-runs CI N times for one merge.
