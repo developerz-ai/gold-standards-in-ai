@@ -22,7 +22,7 @@
 
 ## 📁 Layout
 ```
-CHANGELOG.md                  # preamble + newest-first index + tag link definitions
+CHANGELOG.md                  # preamble + index (descending SemVer) + tag link definitions
 docs/changelog/
 ├── unreleased.md             # opens with "# Unreleased"; every PR writes here
 ├── 2.83.1.md                 # opens with "# 2.83.1 — 2026-11-28"
@@ -35,7 +35,7 @@ docs/changelog/
 # Changelog
 
 All notable changes are documented under [`docs/changelog/`](docs/changelog/), one file per
-release; this file is the index, newest first. New entries go in
+release; this file is the index, highest version first. New entries go in
 [`docs/changelog/unreleased.md`](docs/changelog/unreleased.md).
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -44,13 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Unreleased](docs/changelog/unreleased.md) <a id="unreleased"></a>
 - [2.83.1](docs/changelog/2.83.1.md) — 2026-11-28 · [v2.83.1][2.83.1] <a id="2831--2026-11-28"></a>
 - [2.83.0](docs/changelog/2.83.0.md) — 2026-11-28 · [v2.83.0][2.83.0] <a id="2830--2026-11-28"></a>
-- [2.73.0](docs/changelog/2.73.0.md) (never tagged; first released in [v2.75.0](https://github.com/OWNER/REPO/releases/tag/v2.75.0))
+- [2.73.0](docs/changelog/2.73.0.md) — 2026-11-20 (never tagged; first released in [v2.75.0](https://github.com/OWNER/REPO/releases/tag/v2.75.0)) <a id="2730--2026-11-20"></a>
 
 [2.83.0]: https://github.com/OWNER/REPO/releases/tag/v2.83.0
 [2.83.1]: https://github.com/OWNER/REPO/releases/tag/v2.83.1
 ```
-- The `<a id>` on each row is the **old heading's GitHub slug**: `## [2.83.1] — 2026-11-28` became `#2831--2026-11-28`. Keep it so existing `CHANGELOG.md#2831--2026-11-28` links in issues, PRs and docs still land.
-- A version that was superseded before it was tagged says so on its row and has no link definition, because its link would 404.
+- The `<a id>` on each row is the **old heading's GitHub slug**: `## [2.83.1] — 2026-11-28` became `#2831--2026-11-28`. Keep it on **every** migrated row, tagged or not, so existing `CHANGELOG.md#2831--2026-11-28` links in issues, PRs and docs still land.
+- A version that was superseded before it was tagged says so on its row and omits only the `[vX.Y.Z][X.Y.Z]` link and its definition, because that link would 404. Its `<a id>` stays.
+- Rows run in descending SemVer, link definitions in ascending SemVer. A maintenance release (`2.83.2` cut after `2.84.0`) sits between `2.84.0` and `2.83.1` in both lists, not at the top or the bottom.
 
 ## ✍️ What an entry carries
 Group entries under Keep a Changelog's types: `### Added` · `### Changed` · `### Deprecated` · `### Removed` · `### Fixed` · `### Security`.
@@ -76,22 +77,34 @@ Group entries under Keep a Changelog's types: `### Added` · `### Changed` · `#
 
 ## 🔧 Tooling contract
 ### `bin/bump X.Y.Z`
-Moves every copy of the version, then runs `bin/verify-version`. It does not write prose, commit or tag; those stay deliberate.
+Moves every copy of the version, then proves the result. It does not write prose, commit or tag; those stay deliberate.
 
 | Step | Behaviour |
 |---|---|
 | 1. Validate everything first | semver shape; `unreleased.md` opens with `# Unreleased`; the index has its Unreleased row; `X.Y.Z.md` and its index row are both absent (a fresh release) or both present (a rerun). Any other state → refuse, **nothing written** |
-| 2. Version copies | source constant, every manifest, lockfile workspace entries, image label |
-| 3. Notes | `unreleased.md` body → `docs/changelog/X.Y.Z.md` under `# X.Y.Z — YYYY-MM-DD` (UTC); `unreleased.md` reset to `# Unreleased` |
-| 4. Index | adds the row directly below Unreleased, appends `[X.Y.Z]: …/releases/tag/vX.Y.Z` after the last link definition |
-| 5. Prove | `bin/verify-version vX.Y.Z` (offline: the tag doesn't exist yet) |
+| 2. Stage | copy the tracked tree to `stage=$(mktemp -d)`; every write below goes to `$stage`, never to the checkout |
+| 3. Version copies | source constant, every manifest, lockfile workspace entries, image label |
+| 4. Notes | `unreleased.md` body → `docs/changelog/X.Y.Z.md` under `# X.Y.Z — YYYY-MM-DD` (UTC); `unreleased.md` reset to `# Unreleased` |
+| 5. Index | inserts the row at its **SemVer position** in the descending row list, and `[X.Y.Z]: …/releases/tag/vX.Y.Z` at its position in the ascending definitions. A new highest version lands directly below Unreleased; `2.83.2` cut after `2.84.0` lands below the `2.84.0` row |
+| 6. Prove the staged tree | `VERIFY_VERSION_OFFLINE=1 "$stage"/bin/verify-version vX.Y.Z`; a refusal deletes `$stage` and exits, the checkout untouched |
+| 7. Install | only now `cat` each changed staged file over its original, then delete `$stage` |
 | Rerun | same version twice → no change |
 
-- Write files in place without `sed -i`: its flag differs between GNU and BSD sed. Write to a temp file, then `cat` it over the original.
+- Proving before installing is what makes "a refusal leaves the tree byte-unchanged" true. A missing older release file, a duplicate row or a misordered definition fails step 6 and the checkout never sees a half-written index.
+- Copy with `git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$stage"`: tracked files only, symlinks kept as symlinks.
+- Write files without `sed -i`: its flag differs between GNU and BSD sed. Write to a temp file, then `cat` it over the target.
 - A file that exists but isn't listed (or a row with no file) is a half-made release that the script didn't make, so refuse and hand it to a human.
 
 ### `bin/verify-version [vX.Y.Z]`
 Run it in `bin/check`, and in the release workflow before a single layer is built.
+
+| Invocation | When | Tag check |
+|---|---|---|
+| `VERIFY_VERSION_OFFLINE=1 bin/verify-version vX.Y.Z` | `bin/bump`, `bin/check`, any pre-tag run | skipped with a printed warning; every other check runs |
+| `bin/verify-version vX.Y.Z` | the release workflow on the `vX.Y.Z` tag push, or by hand before tagging | every link must name a tag on origin; the version being released is exempt, since its tag is what this run vets |
+| `bin/verify-version` | any time | as above, minus the tag-argument check |
+
+- A failure to list origin's tags is a refusal, never a pass. The release workflow never sets `VERIFY_VERSION_OFFLINE`; pin that with a test.
 
 | Refuses | Why |
 |---|---|
@@ -110,26 +123,81 @@ Pure shell (`sed`, `grep`, `awk`, `jq`) runs on a cold checkout in about a secon
 ## ✂️ Splitting an existing file
 1. Cut at each `## [X.Y.Z]` heading. Each part is that section's lines **verbatim**, with only its heading rewritten to `# X.Y.Z — date`.
 2. **Rebase relative links.** From `docs/changelog/`, `docs/idea/x.md` becomes `../idea/x.md` and `README.md` becomes `../../README.md`.
-3. Write the index rows with the old slugs as `<a id>`, and keep the link definitions verbatim.
-4. **Prove it with a reassembly diff**, before the PR adds its own entry:
+3. **Carry reference definitions.** A note that uses `[v2.83.0][2.83.0]` or `[#512]` renders literal brackets once its definitions live only in `CHANGELOG.md`. Append every definition the note uses to the end of its file, below the marker line `<!-- carried link definitions -->`, verbatim. Keep the originals in `CHANGELOG.md` as well.
+4. Write the index rows with the old slugs as `<a id>`, tagged or not, and keep the link definitions verbatim.
+5. **Prove it with a reassembly diff**, before the PR adds its own entry.
+6. **Prove every relative link resolves** from the note's new location. The diff undoes the rebase, so a missed rebase reassembles cleanly and still 404s.
+7. Repoint everything that says "add to `CHANGELOG.md`": `CLAUDE.md`, `CONTRIBUTING.md`, release docs, bot schedules, PR templates.
+
+Carry the definitions (step 3), after the cut, before the PR:
+
+```sh
+#!/bin/sh
+# Append to each release note the CHANGELOG.md link definitions it references.
+set -eu
+defs=$(grep -E '^\[[^]]+\]: ' CHANGELOG.md) || exit 0
+for f in docs/changelog/*.md; do
+  [ -f "$f" ] && [ ! -L "$f" ] || { echo "not a regular file: $f" >&2; exit 1; }
+  used=$(printf '%s\n' "$defs" | while IFS= read -r d; do
+    label=${d%%]:*}]
+    grep -qiF -- "$label" "$f" && printf '%s\n' "$d"
+  done) || true
+  [ -n "$used" ] || continue
+  { printf '<!-- carried link definitions -->\n'; printf '%s\n' "$used"; } >>"$f"
+done
+```
+
+Reassemble (step 5). Filenames come from validated versions, never from the row's link text:
 
 ```sh
 #!/bin/sh
 # Rebuild the pre-split CHANGELOG.md from the parts; an empty diff means the split lost nothing.
 # Undo exactly what the split did: adjust the heading and link rewrites to match yours.
-set -eu
+set -euf
 base=${1:?usage: reassemble <last-pre-split-commit>}
+semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$'
+die() { echo "reassemble: $*" >&2; exit 1; }
+[ -d docs/changelog ] && [ ! -L docs/changelog ] || die "docs/changelog is not a real directory"
+part() { # print one note with the split undone; $1 is a path this script built
+  [ -f "$1" ] && [ ! -L "$1" ] || die "not a regular file: $1"
+  sed '/^<!-- carried link definitions -->$/,$d' -- "$1" |
+    sed -E '1s/^# Unreleased$/## [Unreleased]/; 1s/^# ([^ ]+)(.*)$/## [\1]\2/' |
+    sed -e 's|](\.\./\.\./|](|g' -e 's|](\.\./|](docs/|g'
+}
 out=$(mktemp)
 git show "$base:CHANGELOG.md" | sed '/^## \[/,$d' >"$out"
-for f in docs/changelog/unreleased.md \
-         $(sed -nE 's|^- \[[0-9][^]]*\]\((docs/changelog/[^)]+)\).*|\1|p' CHANGELOG.md); do
-  sed -E '1s/^# Unreleased$/## [Unreleased]/; 1s/^# ([^ ]+)(.*)$/## [\1]\2/' "$f" |
-    sed -e 's|](\.\./\.\./|](|g' -e 's|](\.\./|](docs/|g' >>"$out"
-done
+part docs/changelog/unreleased.md >>"$out"
+grep -E '^- \[' CHANGELOG.md | grep -vF -- '- [Unreleased](' | while IFS= read -r row; do
+  v=$(printf '%s\n' "$row" | sed -nE 's/^- \[([^]]+)\].*/\1/p')
+  printf '%s\n' "$v" | grep -Eq "$semver" || die "row is not a SemVer version: $row"
+  case "$row" in "- [$v](docs/changelog/$v.md)"*) ;; *) die "row does not link docs/changelog/$v.md: $row" ;; esac
+  part "docs/changelog/$v.md"
+done >>"$out"
 grep -E '^\[[^]]+\]: ' CHANGELOG.md >>"$out"
 git show "$base:CHANGELOG.md" | diff - "$out" && echo "split is lossless"
 ```
-5. Repoint everything that says "add to `CHANGELOG.md`": `CLAUDE.md`, `CONTRIBUTING.md`, release docs, bot schedules, PR templates.
+
+- The strict SemVer regex admits no `/`, `..` or glob character, so every path is `docs/changelog/<version>.md` and nothing else; `set -f`, `--` and quoting keep it literal; a symlinked note or directory is refused rather than followed.
+
+Check links (step 6) from each note's new location:
+
+```sh
+#!/bin/sh
+# Every relative link target in docs/changelog/*.md must exist, resolved from docs/changelog/.
+set -eu
+cd docs/changelog
+bad=$(mktemp)
+for f in *.md; do
+  sed -e '/^ *```/,/^ *```/d' -e 's/`[^`]*`//g' -- "$f" |
+    { grep -oE '\]\([^) ]+|^\[[^]]+\]: [^ ]+' || true; } |
+    sed -E 's/^\]\(//; s/^\[[^]]+\]: //' |
+    while IFS= read -r t; do
+      case "$t" in http://*|https://*|mailto:*|\#*) continue ;; esac
+      [ -e "${t%%#*}" ] || { echo "$f: missing link target $t" >&2; echo x >>"$bad"; }
+    done
+done
+[ ! -s "$bad" ]
+```
 
 ## 🤖 Generated changelogs
 | Situation | Do |
