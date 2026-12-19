@@ -29,6 +29,7 @@ You pay the overhead **in the coordinator's context** — the one participant th
 |---|---|
 | One team, one PR at a time — and every docs/markdown repo, where every slice ends in the one shared index file, so two PRs are never independent | **one checkout.** No `isolation: "worktree"`, no `git worktree add`, no per-agent directories |
 | A product monorepo with two **independent** PRs in flight ([PR cap and in-flight rule](../writing-for-agents/workflow-commands.md#-pr-cap-by-repo-kind)) | **one worktree per branch**, created by the coordinator; several seats share each tree |
+| A follow-up feature while a big PR sits in review | **one worktree for the follow-up**, under the repo's tool dir (`.claude/worktrees/<branch>`, git-ignored), removed when it merges; the big PR keeps the main checkout for its review fixes |
 | A second coordinator working the same repo | its **own** worktree or clone — never a second branch switched in under the first team |
 | An unattended orchestrator, one branch + PR per worker | a worktree per worker → [orchestration.md](orchestration.md) |
 | Genuine isolation — a destructive migration rehearsal, a dependency bump you expect to explode | a container or a throwaway clone |
@@ -163,6 +164,19 @@ As of 2026-11, from runs of many parallel agents on one product.
 | A literal starting with `-` is read as an option | `grep -qF -e "$lit"` — `-e` marks the pattern, `-F` keeps it literal |
 | A multi-line literal under `-F` is a list of **alternatives**: any one line matching passes | compare exact values inside the parser: `jq -e '.status == "merged"' <<< "$body"` (`$(…)` strips trailing newlines, so a shell `=` passes `"merged\n"`), or `diff` against the expected text |
 | A regex metacharacter in a "literal" (`.`, `[`, `*`) matches more than it says | `-F` for every literal; a regex only when you mean one |
+
+## 🏗️ One very large PR, ~10 agents
+
+As of 2026-12, from one PR of ~430 files (+30k lines), ~10 agents in one checkout, 8 AI-review rounds and 4 CI compiler/sanitizer legs (lol, a C++23 coding-agent CLI). The rules above held; these are the ones it added.
+
+| Rule | Fails when |
+|---|---|
+| **A shared brief file the coordinator appends to between rounds** (`tmp/brief.md`: house constraints, then one line per lesson — "GCC 14: no `{:?}`", "no sleep in concurrency tests"); every brief and every `SendMessage` re-task points at it | a lesson lives in one agent's context, and the next round another agent reintroduces the same break |
+| **A build break in another agent's files goes to its owner**, through the coordinator; the agent that hit it reports the error line and keeps to its own set | two agents "fix" one break in a file one of them does not own: two writers, and the owner's next edit reverts it |
+| **Each agent builds in its own build dir** (`build/<agent>`) **through the machine-wide queue** ([`box-run`](multi-agent-ops.md#-memory-one-ledger-per-machine)) | ten compilers share one object dir and one link step, and a half-written object reads as a compiler bug |
+| **Review threads are split by the same globs as the file sets** → [one reply per thread](../writing-for-agents/reviewer-agents.md#-answering-the-reviewer-at-scale-one-reply-per-thread) | an agent answers a thread on a file it does not hold, or nobody does |
+| **Expect delayed starts; check in, don't re-spawn.** A queued agent can sit minutes before its first tool call; after a silence longer than its queue wait, `SendMessage` it for a status line | a second agent spawned on the same set: two writers on one file set |
+| **Agents run no git; the coordinator commits** once per round, after reading every report → [the 9-point brief](#-the-9-point-agent-brief) | a commit lands half of a round, and `git status` stops meaning "this round's work" |
 
 ## 🧾 Report the deferred
 

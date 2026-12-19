@@ -35,6 +35,49 @@ bun scripts/docs/gen-tool-inventory.ts --check   # fails lint if the committed d
 
 Real failure this prevents: a check that exists only in CI (`lint` was repo-wide there, scoped locally) makes agents push red repeatedly and blame the flake.
 
+### Same commands, same toolchain: build with the oldest compiler CI uses
+**Rule: before pushing, build with the oldest compiler and standard library in the CI matrix.** A newer local toolchain accepts code the old one rejects, so "green locally" means nothing for that leg. Give every leg a local twin that uses the same image, compiler and stages (`bin/ci <leg>`, `bin/ci --list`).
+
+As of 2026-12, C++23 code built locally with a newer GCC broke on CI's GCC 14 / libstdc++ 14 leg (lol, a C++23 coding-agent CLI, one ~430-file PR):
+
+| Broke on GCC 14 | Why | Fix |
+|---|---|---|
+| `std::format("{:?}", s)` | libstdc++ 14 has no debug (`?`) format spec | escape and quote by hand, one helper |
+| formatting a library string type (`boost::json::string`) | no `std::formatter` for it | convert at the call: `std::string_view{s}` |
+| `for (auto& x : f().value())` | `-Wdangling-reference`, and a real dangle: the C++23 range-for lifetime extension (P2718) is GCC 15+, so on 14 `f()`'s temporary dies before the loop body | bind first: `auto r = f(); for (auto& x : r.value())` |
+| a local shadowing another | `-Wshadow` under `-Werror` | rename |
+| braced arguments inside a parenthesised `co_await (g({a, b}))` | GCC 14 rejects the parse | name the argument in a local first |
+| `-Wmaybe-uninitialized` on a `std::expected` moved through a coroutine's completion | GCC 14 warns at `-O2`, a newer one does not | construct the result in a named local before completing; never a global `-Wno-` |
+
+**Make the dangle impossible at the API.** A function that returns views into its argument gets a deleted rvalue overload, so a temporary argument is a compile error, not a `-W` that one compiler emits. Adding it surfaced two more dangling call sites at once:
+
+```cpp
+std::vector<std::string_view> split_lines(const std::string& text);
+std::vector<std::string_view> split_lines(std::string&&) = delete;        // views into a temporary dangle
+std::vector<std::string_view> split_lines(const std::string&&) = delete;  // a const temporary binds here, not to const&
+```
+
+### Sanitizer legs: install the symbolizer, or suppressions stop matching
+**Rule: a sanitizer leg installs `llvm-symbolizer` and refuses to run without it.** Without it, frames print as `<null>` or bare addresses, and every name-based suppression (`race:`, `leak:`, `called_from_lib:` patterns) silently stops matching. A known third-party false positive, suppressed locally, then fails only CI, as a red build that names no function.
+
+```yaml
+sanitizers:
+  runs-on: ubuntu-24.04
+  env:  # job level: the preflight, the build and every test step read the same paths
+    ASAN_SYMBOLIZER_PATH: /usr/lib/llvm-19/bin/llvm-symbolizer
+    ASAN_OPTIONS: symbolize=1
+    TSAN_OPTIONS: external_symbolizer_path=/usr/lib/llvm-19/bin/llvm-symbolizer:suppressions=sanitizers/tsan.supp
+  steps:
+    - uses: actions/checkout@<sha>
+    - run: sudo apt-get install -y llvm-19   # ships /usr/lib/llvm-19/bin/llvm-symbolizer
+    - name: symbolizer preflight
+      run: |
+        test -x "$ASAN_SYMBOLIZER_PATH" || { echo "missing: llvm-symbolizer"; exit 75; }
+    - run: bin/ci sanitizers                 # build + tests, same env
+```
+
+**Also fix the trigger when it is cheap.** The report came from a library's by-name lookup cache (OpenSSL 3 fetching a digest implementation on every hash call); fetching the digest once (`EVP_MD_fetch` at startup, reused) removed the report and the per-call lookup, so the suppression could go.
+
 ## 2. Only do the work that changed
 
 Path-filter the pipeline and reuse the **same** affected-detection logic as the local `:changed` commands ([inner-loop](inner-loop.md)). A TS-only PR must never compile Rust; an unchanged app must never rebuild an image.
@@ -111,6 +154,37 @@ CI output *is* a prompt. Optimize it:
 - **Name the fix in the message**: `apps/api/src/routes/x.ts:42 threw a bare Error — use an AppError subclass (src/errors/). scripts/lint/no-bare-error.ts`.
 - **Expose logs to the agent**: `gh run view --log-failed` in the allow list, and a `/fix-ci` command that pulls the failing job, reproduces locally with the *scoped* command, fixes, pushes.
 - **Flaky ≠ acceptable.** A flaky job trains the agent to re-run instead of read. Quarantine it with an issue, not a `continue-on-error`. A flaky **scheduled** job is worse: every red becomes a fix task for whichever agent watches it → [maintainer-token-spend](../ai-agents/maintainer-token-spend.md#-flaky-schedulers-feed-agents).
+
+### Triage is a tool, not a grep
+**Rule: one command fetches the failed jobs' logs once and prints only the causes, each job classed as code, infra or setup.** With 4 compiler/sanitizer legs, a raw `--log-failed` is thousands of lines per leg; an agent grepping it reads the wrong leg, misses the sanitizer summary, and reruns a real failure as a flake.
+
+| Class | Fingerprint | Action |
+|---|---|---|
+| **code** | compiler `file:line:col: error:`, a test `FAILED:` block with its expansion, the failed-test list, `SUMMARY: *Sanitizer`, the red gate stage | read the causes, fix, reproduce with the scoped command |
+| **infra** | by **step metadata**: the failed step is a runner or package-manager step (checkout, toolchain setup, dependency install, cache restore), or the job was cancelled / lost its runner with no cause line | rerun that job, by id, after the run **finished** |
+| **setup** | the gate's precondition exit (`75`) and its `missing:` lines | fix the runner image or the setup step; a rerun changes nothing |
+| **log unavailable** | the log expired or would not fetch | open the job page; no rerun advice |
+
+The contract the tool keeps; each rule is a review finding a shell sketch of it drew:
+
+| Rule | Fails when broken |
+|---|---|
+| **Infra comes only from step metadata, never from log text.** The app's own build and tests print "fetch failed" and "could not resolve host" too | an app's network test fails, is classed infra, and is rerun as a flake |
+| **Causes beat infra.** A job with a cause line is code, even if it was cancelled later | a real compiler error is rerun |
+| **Read the jobs once; one job's failed lookup never ends the loop** | the first expired log hides every other leg's cause |
+| **Strip ANSI and timestamps, print causes only, capped per job** | the agent reads thousands of lines and the wrong leg |
+| **Rerun by job id, only after the run finished.** `gh run rerun --failed` reruns the code failures beside the infra one | code failures rerun, legs billed twice, the agent learns to [re-run instead of read](#5-failures-must-be-readable-by-the-agent-that-caused-them) |
+
+The step metadata, in one call:
+
+```bash
+gh run view "$RUN" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
+  | {id: .databaseId, name, conclusion, failed_step: ([.steps[] | select(.conclusion == "failure") | .name][0])}'
+```
+
+A full implementation: lol's `bin/ci-failures`.
+
+- **Never poll CI in a loop.** One blocking wait (`gh run watch "$run" --exit-status`, or a repo `bin/pr-wait <pr>` on the event stream), then one `bin/ci-failures` → [the hook that refuses wait loops](../writing-for-agents/permissions.md).
 
 ## 6. Merge → deploy without a human bottleneck
 

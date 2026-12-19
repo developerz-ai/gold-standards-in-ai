@@ -99,6 +99,55 @@ Use this for auth, payments, migrations, data deletion, and anything public that
 - "Both flagged" findings are the most reliable. "A-only" findings still go through the precision gate; they aren't automatically wrong.
 - A failed or empty reviewer run is **not a PASS**. Rerun it; never let it fall through to approval.
 
+## 📮 Answering the reviewer at scale: one reply per thread
+**Rule: every open thread gets exactly one reply and is resolved, and the tool refuses to post until that holds.** The sections above are the reviewer's side; this one is the builder answering it when the thread count outgrows one context.
+
+As of 2026-12, from one PR of ~430 files (+30k lines) built by ~10 agents (lol, a C++23 coding-agent CLI): 8 AI-review rounds, **114 → 25 → 11 → 3 → 2 → 3 → 5 → 3** findings. Round 1 alone is more threads than one agent can fix and remember; answered by hand, some get two replies, some none, and an unresolved one blocks the merge.
+
+| Step | Does | Fails when skipped |
+|---|---|---|
+| 1. **Export** | open threads only → `tmp/review/<pr>/<round>/threads.json`: `id, path, line, severity, body` | agents re-read the PR page and each other's threads |
+| 2. **Split by owner glob** | one `split/<agent>.jsonl` per agent, same globs as its [file set](../ai-agents/hive-mind.md#-the-file-set-is-the-lock); no match → `unowned.jsonl`, assigned by the coordinator | a thread on a file nobody owns is silently dropped |
+| 3. **Fix or answer** | each agent fixes its own threads, writes `replies/<agent>.jsonl`: `{"id", "body"}` | two agents edit one file to answer one thread |
+| 4. **Merge + refuse** | replies ≡ open threads: same id set, one each, no empty body | a half-answered round looks done |
+| 5. **Post, then resolve** | replies in batches (10 per GraphQL mutation), bodies from JSON, never a heredoc; resolve what posted | 200 API calls per round; a backtick in a body breaks the shell |
+
+The contract the tool keeps; each rule is a review finding a shell sketch of it drew:
+
+| Rule | Fails when broken |
+|---|---|
+| **A failed page fails the export**: a non-zero fetch, an `errors` field or an unparseable page → non-zero exit and no `threads.json` | a partial export reads as "every thread answered" |
+| **A fresh directory per round** (`tmp/review/<pr>/<round>/`, refused if it exists) | last round's replies post on this round's threads |
+| **Post a reply only if our identical reply is not already in the thread's history** — anywhere in it, not only as the last comment | a retry after a failed resolve, or after a maintainer commented in between, answers twice |
+| **Resolve only after a confirmed reply**: the reply's response carries its comment id | a thread resolved with no answer |
+| **Record the comment id per thread** | a retry cannot tell a posted reply from a lost one |
+| **Validate every API response**: unparseable, an `errors` field, or a missing expected field → the whole batch fails, nothing in it counts as posted or resolved | a gateway's HTML error page reads as "no errors" |
+| **Exit non-zero naming every thread left open** | a round that half-posted looks done |
+
+The export, short enough to check by eye (`set -o pipefail`; a temp file, `mv` only on success):
+
+```bash
+gh api graphql --paginate -F owner="$OWNER" -F repo="$REPO" -F pr="$PR" -f query="$THREADS_QUERY" \
+  | jq -se 'if any(.[]; .errors) then error("graphql errors") else . end
+      | [.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)
+         | {id, path, line, body: .comments.nodes[0].body}]' > "$dir/threads.json.tmp" \
+  && mv "$dir/threads.json.tmp" "$dir/threads.json"
+```
+
+A full implementation: lol's `bin/pr-threads` (export, split) and `bin/pr-reply` (merge, post, resolve). Wrap yours as one repo command so no agent re-derives it.
+
+| Reply | Shape |
+|---|---|
+| Fixed | `Fixed: <what changed, one line>` — the reviewer re-reads the code, not the prose |
+| By design | `By design: <why, one line> (<doc or decision link>)` |
+| Duplicate | `Same as <thread link>: <Fixed / By design …>` |
+
+- **Resolve every thread, bots included.** An open bot thread blocks a conversation-resolution gate the same as a human's.
+- **Where the platform forbids bot-on-bot replies, an agent never replies to another bot's thread.** It fixes and resolves: the fix commit is the answer. A finding it judges wrong stays open, with the reason in its run report. Drop those threads from `threads.json` before step 4, and resolve them without a reply.
+- **Know what your merge gate counts.** A gate that counts the reviewer's critical/major findings **on the head** is not moved by a reply: a resolved "By design" thread is still a critical on the next run. Only a fix the next review does not re-flag unblocks it; if the design is right, make the code say so plainly enough that it is not re-flagged, or remove the feature. The thread-count gate → [maintainer-token-spend](../ai-agents/maintainer-token-spend.md#-bursts-and-shared-keys).
+- **Rounds converge when fixes are minimal.** Each fix is new surface for the next round; the climb 2 → 3 → 5 came from patching one feature, below.
+- **A feature that draws new criticals every round is the finding.** Here: a backup-before-delete step in a worktree prune — followed symlinks, a reused name, a write landing after the copy, a live mmap, power loss mid-copy: a new critical each round. Removed it; prune now keeps any worktree holding a file it cannot prove regenerable and reports it. Remove, take the conservative path (keep + report), re-run the gates → [the ~3-round rule](#-the-review-loop-fresh-eyes-every-round).
+
 ## 📋 Paste-ready reviewer agent
 `.claude/agents/code-reviewer.md`. Spawn one per lens by changing the `## Lens` block. No tool restrictions: it's a reviewer because of its brief, not because of a fence.
 
