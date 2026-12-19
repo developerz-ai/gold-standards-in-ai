@@ -50,7 +50,7 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [mcp-json.md](docs/writing-for-agents/mcp-json.md) — 🔌 `.mcp.json` — the repo's MCP servers, committed and secret-free
 - [guards-and-gotchas.md](docs/writing-for-agents/guards-and-gotchas.md) — 🛡️ **make the machine careful** — lint guards, doctor checks, preventive rules vs runbook
 - [output-completeness.md](docs/writing-for-agents/output-completeness.md) — 🧾 **beat model laziness** — no placeholders, no truncation, a guard that rejects `// ...rest`
-- [reviewer-agents.md](docs/writing-for-agents/reviewer-agents.md) — 🔎 **reviewer agents people trust** — precision gate, false-positive skip list, silent-failure lens, fresh-eyes loop
+- [reviewer-agents.md](docs/writing-for-agents/reviewer-agents.md) — 🔎 **reviewer agents people trust** — precision gate, false-positive skip list, silent-failure lens, fresh-eyes loop, **one reply per thread** at 100+ threads
 - [prompts-for-weak-models.md](docs/writing-for-agents/prompts-for-weak-models.md) — 🪶 **prompts a cheaper model can follow** — same rules, flatter shape, unbreakable output contracts
 
 ### 2. 🏗️ Architecture
@@ -58,7 +58,7 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [monorepo.md](docs/architecture/monorepo.md) — 📦 monorepo so **each part uses the best language for the job**
 - [tech-stack.md](docs/architecture/tech-stack.md) — 🧰 the default stack & why
 - [solid-srp.md](docs/architecture/solid-srp.md) — 🧱 SOLID / SRP, small files, custom errors
-- [testing.md](docs/architecture/testing.md) — 🧪 unit + integration testing as a first-class citizen
+- [testing.md](docs/architecture/testing.md) — 🧪 unit + integration testing as a first-class citizen · no `sleep` · deterministic concurrency tests
 - [data-and-scale.md](docs/architecture/data-and-scale.md) — 📈 **shape now, capacity later** · bounded sweeps · migrations vs backfills · dev engine ≠ prod engine
 - [api-contracts.md](docs/architecture/api-contracts.md) — 🔌 HTTP contract — one error registry, status codes, keyset pages, `Idempotency-Key`, retries, versioning
 - [app-security.md](docs/architecture/app-security.md) — 🛡️ app security — authz in the data layer, sessions/CSRF/CSP, uploads, rate limits, log redaction
@@ -82,7 +82,7 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [codegraph.md](docs/developer-experience/codegraph.md) — 🕸️ CodeGraph: a knowledge graph of your code for agents
 - [inner-loop.md](docs/developer-experience/inner-loop.md) — ⏱️ scoped checks vs the full gate — the loop the agent actually runs
 - [linting-ci.md](docs/developer-experience/linting-ci.md) — ✨ Biome · 🔨 Blacksmith CI
-- [ai-first-cicd.md](docs/developer-experience/ai-first-cicd.md) — 🤖 **AI-first CI/CD** — one gate ≡ CI, parity tests, gates that aren't tests, agent-readable failures
+- [ai-first-cicd.md](docs/developer-experience/ai-first-cicd.md) — 🤖 **AI-first CI/CD** — one gate ≡ CI, parity tests, **the oldest CI compiler locally**, sanitizer symbolizer, gates that aren't tests, a CI triage tool
 - [cheap-cicd.md](docs/developer-experience/cheap-cicd.md) — 💸 **cheap, fast CI** — billing minutes, the measured waste ranked, the third-push trap, change detection that fails closed, merge queues
 - [dependency-updates.md](docs/developer-experience/dependency-updates.md) — 📦 **two hands** — routine updates wait 14 days at the merge gate, a CVE fix ships now; unwatched ecosystems listed, never silent
 - [smart-builds.md](docs/developer-experience/smart-builds.md) — 🧠 **smart change detection & caching** — one detector, build-vs-roll content hashes, per-unit images, cache keys
@@ -91,14 +91,14 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [ai-agents/README.md](docs/ai-agents/README.md) — the index
 - [agent-sdk.md](docs/ai-agents/agent-sdk.md) — 🧬 building agents with the AI Agent SDK
 - [orchestration.md](docs/ai-agents/orchestration.md) — 🎼 Planner → Worker → Reviewer, AI Task Master, z.ai subs
-- [hive-mind.md](docs/ai-agents/hive-mind.md) — 🐝 many agents, **one file-set lock**: when to hive, **worktrees: when**, the WHY + 9-point brief, rules from many-agent runs
+- [hive-mind.md](docs/ai-agents/hive-mind.md) — 🐝 many agents, **one file-set lock**: when to hive, **worktrees: when**, the WHY + 9-point brief, rules from many-agent runs and one ~430-file PR
 - [multi-agent-ops.md](docs/ai-agents/multi-agent-ops.md) — 🧰 **many agents, one machine** — memory ledger, **workers = min(CPU, memory)**, shared vs dedicated-CI mode, core cap, PSI, branch/image hygiene, verify `main` after merge
 - [tools-and-mcp.md](docs/ai-agents/tools-and-mcp.md) — 🔧 tool design + MCP integration
 - [mcp-docs-for-agents.md](docs/ai-agents/mcp-docs-for-agents.md) — 📖 **teach *their* agent to use *your* MCP server** — recipes as advice not scripts, the `docs` tool, editable markdown
 - [mcp-write-safety.md](docs/ai-agents/mcp-write-safety.md) — 🛡️ **MCP writes hosts trust** — read/write/delete split + annotations, `live:false` previews, required `confirmed_by_user` on destructive commits
 - [agent-work-limits.md](docs/ai-agents/agent-work-limits.md) — 🔓 **freedom + access** — never cap the work, stall-fence instead, diagnose the terminator
 - [maintainer-token-spend.md](docs/ai-agents/maintainer-token-spend.md) — 🪙 **AI-maintainer token spend** — measure by lane, no-op schedules, same-input reruns, cadence, why a cap is the wrong tool
-- [context-budget.md](docs/ai-agents/context-budget.md) — 🧮 standing context, prompt-cache prefix order, lazy surfaces, chunked external results
+- [context-budget.md](docs/ai-agents/context-budget.md) — 🧮 standing context, prompt-cache prefix order, hot-reloaded config without a cold cache, lazy surfaces, chunked external results
 - [harness-techniques.md](docs/ai-agents/harness-techniques.md) — 🧰 **harness techniques** — tokens saved on a strong model, a weak model still finishing; meter first, every clip leaves a door
 - [evals.md](docs/ai-agents/evals.md) — 📏 evals — capability vs regression, **pass@k vs pass^k**, graders, run before merge
 - [untrusted-input.md](docs/ai-agents/untrusted-input.md) — 🧪 **everything an agent reads is data** — lethal trifecta, reader/actor split, repo config as executable surface

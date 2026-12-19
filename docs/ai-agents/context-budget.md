@@ -65,6 +65,34 @@ Providers cache a **matching prefix**. One variable value placed early invalidat
 - **Pin it on the wire, per row:** a test that each request of one conversation is a full byte prefix of the next, and that every hint is a header, a key or a breakpoint — never a byte the model reads.
 - **TTL — unconfirmed here, check the provider's current docs before relying on it:** Anthropic documents a short default entry lifetime refreshed on each hit and an optional 1-hour TTL at a higher write price; a router may apply a 1-hour TTL itself on some lanes. A loop whose steps are minutes apart (a long test run between tool calls) is the case where the TTL choice decides the hit rate.
 
+## ♻️ Hot-reload agent config without a cold cache
+
+**Rule: reload each config surface at the cheapest point that keeps the cached prefix intact, and never rewrite the system prompt mid-run.** A user edits `CLAUDE.md`, a skill or an MCP entry while a long run is going; the agent should see it without a restart, and without re-billing the whole prefix on every following step.
+
+**Detect by stat stamp, not by watcher.** Compare `(mtime, size, inode)` at each reload point: one `stat` per file, no thread, no descriptor per directory, and an editor's save-by-rename (new inode) still counts. An inotify watch is lost when the file it watches is replaced by rename, and costs a watch per directory.
+
+```ts
+import { statSync } from "node:fs";
+// "absent" is a stamp too: a deleted file is a change
+const stamp = (p: string) => {
+  const s = statSync(p, { bigint: true, throwIfNoEntry: false });
+  return s ? `${s.mtimeNs}:${s.size}:${s.ino}` : "absent";
+};
+const changed = (paths: string[], last: Map<string, string>) =>
+  paths.filter((p) => last.get(p) !== stamp(p));
+```
+
+| Surface | Reload point | Why there |
+|---|---|---|
+| Slash commands | each user line | they are expanded into the user message, not the prompt: zero cache cost |
+| Instructions (`CLAUDE.md`), skills index, sub-agent roles, user config | the **next run's start** | they sit in the system prefix: reloading there costs one cold prefix, and only when a stamp moved |
+| MCP servers (`.mcp.json`) | each turn | the tool block stays static ([lazy gateway](#-lazy-on-both-surfaces)), so a changed server changes what a call reaches, not the prefix |
+| An instruction edit **mid-run** | appended as a reminder after the newest message ("`CLAUDE.md` changed: <diff>") | it reaches the model now and keeps every cached byte before it |
+| The system prompt, mid-run | **never** | a rewrite invalidates the whole prefix: every remaining step of the run re-bills it |
+
+- **Secret scrubbing keeps the union of old and new keys** for the rest of the run. A key removed from config can still sit in the transcript or a tool's output from before the reload; scrubbing only the new set leaks it.
+- **Pin it with a test:** edit an instructions file mid-run, assert the next request is a byte prefix of the previous one plus the appended reminder ([prefix test](#-provider-notes--what-each-host-needs-as-of-2026-11)).
+
 ## 🎣 Lazy on both surfaces
 
 **What you author** — tools, skills, prompts. Yours to shrink: list less, keep everything reachable by name or search.

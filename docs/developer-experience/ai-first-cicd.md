@@ -35,6 +35,40 @@ bun scripts/docs/gen-tool-inventory.ts --check   # fails lint if the committed d
 
 Real failure this prevents: a check that exists only in CI (`lint` was repo-wide there, scoped locally) makes agents push red repeatedly and blame the flake.
 
+### Same commands, same toolchain: build with the oldest compiler CI uses
+**Rule: before pushing, build with the oldest compiler and standard library in the CI matrix.** A newer local toolchain accepts code the old one rejects, so "green locally" means nothing for that leg. Give every leg a local twin that uses the same image, compiler and stages (`bin/ci <leg>`, `bin/ci --list`).
+
+As of 2026-12, C++23 code built locally with a newer GCC broke on CI's GCC 14 / libstdc++ 14 leg (lol, a C++23 coding-agent CLI, one ~430-file PR):
+
+| Broke on GCC 14 | Why | Fix |
+|---|---|---|
+| `std::format("{:?}", s)` | libstdc++ 14 has no debug (`?`) format spec | escape and quote by hand, one helper |
+| formatting a library string type (`boost::json::string`) | no `std::formatter` for it | convert at the call: `std::string_view{s}` |
+| `for (auto& x : f().value())` | `-Wdangling-reference`, and a real dangle: the C++23 range-for lifetime extension (P2718) is GCC 15+, so on 14 `f()`'s temporary dies before the loop body | bind first: `auto r = f(); for (auto& x : r.value())` |
+| a local shadowing another | `-Wshadow` under `-Werror` | rename |
+| braced arguments inside a parenthesised `co_await (g({a, b}))` | GCC 14 rejects the parse | name the argument in a local first |
+| `-Wmaybe-uninitialized` on a `std::expected` moved through a coroutine's completion | GCC 14 warns at `-O2`, a newer one does not | construct the result in a named local before completing; never a global `-Wno-` |
+
+**Make the dangle impossible at the API.** A function that returns views into its argument gets a deleted rvalue overload, so a temporary argument is a compile error, not a `-W` that one compiler emits. Adding it surfaced two more dangling call sites at once:
+
+```cpp
+std::vector<std::string_view> split_lines(const std::string& text);
+std::vector<std::string_view> split_lines(std::string&&) = delete;  // views into a temporary dangle
+```
+
+### Sanitizer legs: install the symbolizer, or suppressions stop matching
+**Rule: a sanitizer leg installs `llvm-symbolizer` and refuses to run without it.** Without it, frames print as `<null>` or bare addresses, and every name-based suppression (`race:`, `leak:`, `called_from_lib:` patterns) silently stops matching. A known third-party false positive, suppressed locally, then fails only CI, as a red build that names no function.
+
+```yaml
+- run: sudo apt-get install -y llvm-19          # ships /usr/lib/llvm-19/bin/llvm-symbolizer
+- run: test -x /usr/lib/llvm-19/bin/llvm-symbolizer || { echo "missing: llvm-symbolizer"; exit 75; }
+  env:
+    ASAN_SYMBOLIZER_PATH: /usr/lib/llvm-19/bin/llvm-symbolizer
+    TSAN_OPTIONS: external_symbolizer_path=/usr/lib/llvm-19/bin/llvm-symbolizer:suppressions=sanitizers/tsan.supp
+```
+
+**Also fix the trigger when it is cheap.** The report came from a library's by-name lookup cache (OpenSSL 3 fetching a digest implementation on every hash call); fetching the digest once (`EVP_MD_fetch` at startup, reused) removed the report and the per-call lookup, so the suppression could go.
+
 ## 2. Only do the work that changed
 
 Path-filter the pipeline and reuse the **same** affected-detection logic as the local `:changed` commands ([inner-loop](inner-loop.md)). A TS-only PR must never compile Rust; an unchanged app must never rebuild an image.
@@ -111,6 +145,40 @@ CI output *is* a prompt. Optimize it:
 - **Name the fix in the message**: `apps/api/src/routes/x.ts:42 threw a bare Error — use an AppError subclass (src/errors/). scripts/lint/no-bare-error.ts`.
 - **Expose logs to the agent**: `gh run view --log-failed` in the allow list, and a `/fix-ci` command that pulls the failing job, reproduces locally with the *scoped* command, fixes, pushes.
 - **Flaky ≠ acceptable.** A flaky job trains the agent to re-run instead of read. Quarantine it with an issue, not a `continue-on-error`. A flaky **scheduled** job is worse: every red becomes a fix task for whichever agent watches it → [maintainer-token-spend](../ai-agents/maintainer-token-spend.md#-flaky-schedulers-feed-agents).
+
+### Triage is a tool, not a grep
+**Rule: one command fetches the failed jobs' logs once and prints only the causes, each job classed as code, infra or setup.** With 4 compiler/sanitizer legs, a raw `--log-failed` is thousands of lines per leg; an agent grepping it reads the wrong leg, misses the sanitizer summary, and reruns a real failure as a flake.
+
+| Class | Fingerprint | Action |
+|---|---|---|
+| **code** | compiler `file:line:col: error:`, a test `FAILED:` block with its expansion, the failed-test list, `SUMMARY: *Sanitizer`, the red gate stage | read the causes, fix, reproduce with the scoped command |
+| **infra** | job `cancelled` with no cause line, runner lost / shutdown signal, package-manager baseline or registry fetch errors (`failed to fetch`, `Could not resolve host`) | rerun the failed jobs only, only after the run **finished** |
+| **setup** | the gate's precondition exit (`75`) and its `missing:` lines | fix the runner image or the setup step; a rerun changes nothing |
+
+```bash
+#!/usr/bin/env bash
+# ci-triage <run-id>   One block per failed job: class + cause lines. Reruns infra only.
+set -euo pipefail
+run=$1
+gh run view "$run" --json status,jobs --jq '.status as $s | .jobs[]
+  | select(.conclusion == "failure" or .conclusion == "cancelled") | [$s, .databaseId, .name, .conclusion] | @tsv' |
+while IFS=$'\t' read -r status id name concl; do
+  log=$(gh run view --job "$id" --log-failed 2>/dev/null | cut -f3- \
+        | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g; s/^[0-9-]+T[0-9:.]+Z //' || true)
+  causes=$(grep -E -A6 ':[0-9]+:[0-9]+: (fatal )?error:|FAILED:|with expansion:|SUMMARY: [A-Za-z]+Sanitizer' <<< "$log" \
+           ; grep -E -A20 'The following tests FAILED' <<< "$log" ; true)
+  if grep -qE 'exit(ed)? (code |status )?75\b|^missing:' <<< "$log"; then class=setup; causes=$(grep -E '^missing:|exit code 75' <<< "$log")
+  elif [ -n "$causes" ]; then class=code
+  elif [ "$concl" = cancelled ] || grep -qiE 'runner .*(lost|shutdown)|failed to fetch|could not resolve host' <<< "$log"; then class=infra
+  else class=code; causes=$(tail -n 30 <<< "$log"); fi
+  printf '== %s [%s] %s\n%s\n' "$name" "$class" "$concl" "$(head -n 80 <<< "$causes")"
+  if [ "$class" = infra ] && [ "$status" = completed ]; then echo "infra: gh run rerun $run --failed"; fi
+done
+```
+
+- **Causes beat infra.** A leg with a compiler error that was later cancelled is code, not a flake — check causes before the cancelled conclusion.
+- **Rerun only infra, only after the run finished.** A rerun on a still-running run races the remaining legs and bills them twice; a rerun of a code failure trains the agent to [re-run instead of read](#5-failures-must-be-readable-by-the-agent-that-caused-them).
+- **Never poll CI in a loop.** One blocking wait (`gh run watch "$run" --exit-status`, or a repo `bin/pr-wait <pr>` on the event stream), then one `ci-triage` → [the hook that refuses wait loops](../writing-for-agents/permissions.md).
 
 ## 6. Merge → deploy without a human bottleneck
 

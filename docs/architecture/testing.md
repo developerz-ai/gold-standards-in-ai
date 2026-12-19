@@ -71,6 +71,42 @@ Same rule for waiting on **state**: assert the observable value (`client.status 
 
 If a test needs `sleep`, the code under test is missing a seam. Fix the seam, not the test.
 
+## 🧵 Concurrency tests — gate the background, never time it
+
+**Rule: the test decides when background work ends, when a call is parked, and when a cancel lands.** A fixed sleep ("the background command ends later") ends inside the wrong step once a sanitizer or a loaded CI box stretches the timeline. As of 2026-12, the flaky tests of one large C++ PR (lol, a C++23 coding-agent CLI) had this shape: green alone, red on a sanitizer leg in CI.
+
+| Need | Don't | Do |
+|---|---|---|
+| Background work that finishes *after* step N | `sleep 0.5; echo done` in the command | block it on a fifo the test writes to after step N |
+| A call parked on a lock before cancelling it | sleep, then cancel and hope it was waiting | a test hook on the lock (`waiting_count()`); wait until it reads 1, then cancel |
+| A cancel and a release that must not interleave | two posts, or one post from each thread | post both in **one** executor turn |
+| Proof it is deterministic | one green run | `--repeat until-fail:N` with every core busy |
+| A genuine timing assertion | a tight bound | a margin of ×10 or more, with a comment naming what it guards |
+
+```bash
+# the background command waits for the test, not for the clock
+fifo=$(mktemp -u) && mkfifo "$fifo"
+bg_cmd="read -r _ < '$fifo'; echo finished"   # handed to the code under test
+# ... drive step N, assert the "still running" state ...
+echo go > "$fifo"                             # release exactly here
+```
+
+```cpp
+// park, then cancel: the hook turns "is it waiting yet?" into a fact
+auto call = co_spawn(ex, session.run_tool(req), use_future);
+wait_until([&] { return lock.waiting_count() == 1; });   // test hook, compiled into test builds
+post(ex, [&] { cancel.emit(cancellation_type::terminal); release_fifo(); });  // one turn: no interleaving
+```
+
+```bash
+# prove it under load: busy loops on every core, the tag's tests until one fails
+for _ in $(seq "$(nproc)"); do (while :; do :; done) & done
+trap 'kill $(jobs -p)' EXIT
+ctest -L concurrency --repeat until-fail:200 --timeout 60
+```
+
+A test that only passes on an idle machine is red; the load run is part of writing it, not a later hardening step. Shared fixtures that make parallel suites fail look the same → [hive-mind](../ai-agents/hive-mind.md#-who-runs-which-checks).
+
 ## 🎭 Fake the outside, run the inside for real
 
 | Dependency | In tests | Why |
