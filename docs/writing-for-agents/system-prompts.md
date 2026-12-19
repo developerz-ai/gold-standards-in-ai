@@ -54,21 +54,26 @@ Not done: - which currency rounds the totals? options: banker's (recommended, ma
 |---|---|
 | Interactive: ask early, as often as an answer raises a new question | the human is still there; a second screen at the start costs less than a guess they undo later |
 | Interactive: decide after the first change | the human leaves once work starts; a question mid-run parks it for hours |
-| Headless: stop, exit code + questions + resume line (lol: exit `4`, `lol -c -p "<answers>"`) | a script cannot tell a guess from a decision; an exit code is a signal a pipeline acts on |
+| Headless: stop, exit code + questions + resume line (lol: exit `4`, `lol -c -p '<answers>'`) | a script cannot tell a guess from a decision; an exit code is a signal a pipeline acts on |
+| The printed resume line single-quotes the answer slot | inside double quotes the shell runs `$(…)` and backticks in a pasted answer before the agent sees it; a `'` in the answer is written `'\''` |
 | "First change" comes from the classification that already marks work as begun | a second list of read-only commands drifts from the first |
 | The tool stays in the block and is **refused**, never removed (below) | the tool block is part of the cached prefix |
 
 **A rule written for one mode names its mode.** lol shipped an unconditional "after the first change, decide" line; the headless prompt read it too, and the headless stop silently became a guess. The fix is two words ("In the REPL, …") and a test per mode:
 
 ```ts
-// every line about the first change names the mode it governs
-it("mode rules are scoped", () => {
-  for (const line of SYSTEM_PROMPT.split("\n").filter((l) => /first change/i.test(l)))
-    expect(line).toMatch(/REPL|interactive|headless|-p\b/);
+// assert the outcome, not the wording: a blocker found after the first edit, in each mode
+it("headless: a gap after work began stops with exit 4 and resumes", async () => {
+  const run = await runScripted({ mode: "headless", script: [edit("a.ts"), ask("Which DB?")] });
+  expect(run.exit).toBe(4);
+  expect(run.stdout).toContain("Which DB?");
+  const resumed = await resume(run, "postgres");
+  expect(resumed.lastRequest).toContainInOrder(["Which DB?", "postgres"]);
 });
-// and each mode's rendered prompt keeps its own stop
-it("headless asks and stops, never decides", () => {
-  expect(render({ mode: "headless" })).toContain("an `ask` that ends the run");
+it("interactive: an ask after work began is refused, the tool block unchanged", async () => {
+  const run = await runScripted({ mode: "repl", script: [edit("a.ts"), ask("Which DB?")] });
+  expect(run.toolResult("ask").isError).toBe(true);
+  expect(run.requests[1].toolBlock).toEqual(run.requests[0].toolBlock);
 });
 ```
 
@@ -90,14 +95,14 @@ it("headless asks and stops, never decides", () => {
 
 | Rule | Because |
 |---|---|
-| The tier comes from the catalog's input price and **one named threshold** (lol: under 1.00 USD per million input tokens = cheap) | a model-name match breaks on the next release; a price is in every catalog |
+| The tier is the **measured capability class** when evals have one; otherwise the catalog's input price and **one named threshold** (lol: under 1.00 USD per million input tokens = cheap) | measurement is the truth; a price is in every catalog; a model-name match breaks on the next release |
 | An unknown price = frontier | an unpriced model is most often a new release the catalog has not caught up with; pricing it as cheap spends medium–high effort on every call of the dearest model |
 | An explicit choice wins: the orchestrator sets it per worker (low for renames, moves, running gates; high for design, debugging, review) | it knows the task; the tier only knows the price |
 | **An override applies to that call only, never to later ones** | a "high" set for one hard bug silently bills every later mechanical worker at high |
 | A model that cannot reason ignores the setting, and the result says so | a silent no-op reads as "thinking did not help" |
 | **A/B the default on evals before trusting it** | effort trades cost for pass rate per task class; neither direction is free (lol's A/B is still pending as of 2026-12) → [evals](../ai-agents/evals.md) |
 
-The same tier picks the prompt variant → [prompts-for-weak-models](prompts-for-weak-models.md#choosing-the-variant): one classification for both, because two tables drift.
+One classifier sets both the effort default and the prompt variant → [prompts-for-weak-models](prompts-for-weak-models.md#choosing-the-variant): **measured capability first, price only when there is no measurement** (a cheap model that evals as frontier gets frontier effort and the full prompt). Two tables drift.
 
 ## ✉️ Mid-run edits and review rounds
 
