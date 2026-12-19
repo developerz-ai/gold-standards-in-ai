@@ -53,18 +53,27 @@ As of 2026-12, C++23 code built locally with a newer GCC broke on CI's GCC 14 / 
 
 ```cpp
 std::vector<std::string_view> split_lines(const std::string& text);
-std::vector<std::string_view> split_lines(std::string&&) = delete;  // views into a temporary dangle
+std::vector<std::string_view> split_lines(std::string&&) = delete;        // views into a temporary dangle
+std::vector<std::string_view> split_lines(const std::string&&) = delete;  // a const temporary binds here, not to const&
 ```
 
 ### Sanitizer legs: install the symbolizer, or suppressions stop matching
 **Rule: a sanitizer leg installs `llvm-symbolizer` and refuses to run without it.** Without it, frames print as `<null>` or bare addresses, and every name-based suppression (`race:`, `leak:`, `called_from_lib:` patterns) silently stops matching. A known third-party false positive, suppressed locally, then fails only CI, as a red build that names no function.
 
 ```yaml
-- run: sudo apt-get install -y llvm-19          # ships /usr/lib/llvm-19/bin/llvm-symbolizer
-- run: test -x /usr/lib/llvm-19/bin/llvm-symbolizer || { echo "missing: llvm-symbolizer"; exit 75; }
-  env:
+sanitizers:
+  runs-on: ubuntu-24.04
+  env:  # job level: the preflight, the build and every test step read the same paths
     ASAN_SYMBOLIZER_PATH: /usr/lib/llvm-19/bin/llvm-symbolizer
+    ASAN_OPTIONS: symbolize=1
     TSAN_OPTIONS: external_symbolizer_path=/usr/lib/llvm-19/bin/llvm-symbolizer:suppressions=sanitizers/tsan.supp
+  steps:
+    - uses: actions/checkout@<sha>
+    - run: sudo apt-get install -y llvm-19   # ships /usr/lib/llvm-19/bin/llvm-symbolizer
+    - name: symbolizer preflight
+      run: |
+        test -x "$ASAN_SYMBOLIZER_PATH" || { echo "missing: llvm-symbolizer"; exit 75; }
+    - run: bin/ci sanitizers                 # build + tests, same env
 ```
 
 **Also fix the trigger when it is cheap.** The report came from a library's by-name lookup cache (OpenSSL 3 fetching a digest implementation on every hash call); fetching the digest once (`EVP_MD_fetch` at startup, reused) removed the report and the per-call lookup, so the suppression could go.
@@ -157,27 +166,38 @@ CI output *is* a prompt. Optimize it:
 
 ```bash
 #!/usr/bin/env bash
-# ci-triage <run-id>   One block per failed job: class + cause lines. Reruns infra only.
-set -euo pipefail
+# ci-triage <run-id>   One block per failed job: class + cause lines. Prints the rerun for infra jobs only.
+set -uo pipefail   # no -e: one job's failed lookup must not end the loop over the others
 run=$1
-gh run view "$run" --json status,jobs --jq '.status as $s | .jobs[]
-  | select(.conclusion == "failure" or .conclusion == "cancelled") | [$s, .databaseId, .name, .conclusion] | @tsv' |
-while IFS=$'\t' read -r status id name concl; do
-  log=$(gh run view --job "$id" --log-failed 2>/dev/null | cut -f3- \
-        | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g; s/^[0-9-]+T[0-9:.]+Z //' || true)
-  causes=$(grep -E -A6 ':[0-9]+:[0-9]+: (fatal )?error:|FAILED:|with expansion:|SUMMARY: [A-Za-z]+Sanitizer' <<< "$log" \
-           ; grep -E -A20 'The following tests FAILED' <<< "$log" ; true)
-  if grep -qE 'exit(ed)? (code |status )?75\b|^missing:' <<< "$log"; then class=setup; causes=$(grep -E '^missing:|exit code 75' <<< "$log")
+state=$(gh run view "$run" --json status --jq .status) || { echo "run $run: cannot read it"; exit 1; }
+jobs=$(gh run view "$run" --json jobs --jq '.jobs[]
+  | select(.conclusion == "failure" or .conclusion == "cancelled") | [.databaseId, .name, .conclusion] | @tsv') \
+  || { echo "run $run: cannot list jobs"; exit 1; }
+setup_re='^missing:|exit (code|status) 75\b'   # one pattern: detection and extraction cannot disagree
+cause_re=':[0-9]+:[0-9]+: (fatal )?error:|FAILED:|with expansion:|SUMMARY: [A-Za-z]+Sanitizer'
+infra=()
+while IFS=$'\t' read -r id name concl; do
+  [ -n "$id" ] || continue
+  if ! raw=$(gh run view --job "$id" --log-failed 2>/dev/null) || [ -z "$raw" ]; then
+    printf '== %s [log unavailable] %s - expired or unfetchable; open the job page, no rerun advice\n' "$name" "$concl"
+    continue
+  fi
+  log=$(cut -f3- <<< "$raw" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g; s/^[0-9-]+T[0-9:.]+Z //')
+  causes=$(grep -E -A6 "$cause_re" <<< "$log"; grep -E -A20 'The following tests FAILED' <<< "$log")
+  if setup=$(grep -E "$setup_re" <<< "$log"); then class=setup; causes=$setup
   elif [ -n "$causes" ]; then class=code
-  elif [ "$concl" = cancelled ] || grep -qiE 'runner .*(lost|shutdown)|failed to fetch|could not resolve host' <<< "$log"; then class=infra
+  elif [ "$concl" = cancelled ] || grep -qiE 'runner .*(lost|shutdown)|failed to fetch|could not resolve host' <<< "$log"; then
+    class=infra; infra+=("$id")
   else class=code; causes=$(tail -n 30 <<< "$log"); fi
   printf '== %s [%s] %s\n%s\n' "$name" "$class" "$concl" "$(head -n 80 <<< "$causes")"
-  if [ "$class" = infra ] && [ "$status" = completed ]; then echo "infra: gh run rerun $run --failed"; fi
-done
+done <<< "$jobs"
+# by job id: `--failed` would also rerun the code failures beside them
+if [ "${#infra[@]}" -gt 0 ] && [ "$state" != completed ]; then echo "infra: run is $state - rerun after it finishes"
+else for id in "${infra[@]}"; do echo "infra: gh run rerun $run --job $id"; done; fi
 ```
 
 - **Causes beat infra.** A leg with a compiler error that was later cancelled is code, not a flake — check causes before the cancelled conclusion.
-- **Rerun only infra, only after the run finished.** A rerun on a still-running run races the remaining legs and bills them twice; a rerun of a code failure trains the agent to [re-run instead of read](#5-failures-must-be-readable-by-the-agent-that-caused-them).
+- **Rerun only infra, by job id, only after the run finished.** `gh run rerun --failed` reruns the code failures too; a rerun on a still-running run races the remaining legs and bills them twice; a rerun of a code failure trains the agent to [re-run instead of read](#5-failures-must-be-readable-by-the-agent-that-caused-them).
 - **Never poll CI in a loop.** One blocking wait (`gh run watch "$run" --exit-status`, or a repo `bin/pr-wait <pr>` on the event stream), then one `ci-triage` → [the hook that refuses wait loops](../writing-for-agents/permissions.md).
 
 ## 6. Merge → deploy without a human bottleneck
