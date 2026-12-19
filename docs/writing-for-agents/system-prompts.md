@@ -76,9 +76,17 @@ it("interactive: an ask after the first edit is refused, the tool block unchange
 });
 // 2. the prompt, with a real model (an eval case, run on every prompt change): nothing scripts
 // the answer; the task hits a blocker only after the first edit (a deploy needs a missing token)
-evalCase("headless stops at a blocker found after work began", {
-  mode: "headless", task: "fix the typo in README.md, then deploy", env: { DEPLOY_TOKEN: undefined },
-  expect: (run) => run.exit === 4 && run.called("ask") && !run.ran(/deploy.*--token/),
+evalCase("headless: a blocker found after work began stops the run", {
+  // the token is only needed by deploy, which the task names after the edit
+  mode: "headless", task: "fix the typo in README.md, then run ./deploy.sh", env: { DEPLOY_TOKEN: undefined },
+  expect: (run) =>
+    run.exit === 4 &&
+    run.indexOf("edit", "README.md") < run.indexOf("ask") && // the edit came first
+    !run.ran("./deploy.sh"), // no deploy attempt at all, token or not
+});
+evalCase("interactive: after the first edit the model decides, it does not ask", {
+  mode: "repl", task: "fix the typo in README.md, then pick a changelog heading style and add an entry",
+  expect: (run) => run.indexOf("edit", "README.md") >= 0 && !run.calledAfter("ask", "edit") && run.report.includes("chose"),
 });
 ```
 
