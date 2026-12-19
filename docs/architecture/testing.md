@@ -95,7 +95,8 @@ echo go > "$fifo"                             # release exactly here
 // park, then cancel: the hook turns "is it waiting yet?" into a fact
 // every handler of the session runs on one strand: "one turn" means nothing else of it runs in between
 auto strand = make_strand(ex);
-auto call = co_spawn(strand, session.run_tool(req), use_future);
+auto call = co_spawn(strand, session.run_tool(req),
+                     bind_cancellation_slot(cancel.slot(), use_future));  // the emit below reaches this call
 wait_until([&] { return lock.waiting_count() == 1; });   // test hook, compiled into test builds
 post(strand, [&] { cancel.emit(cancellation_type::terminal); release_fifo(); });  // one handler, no interleaving
 ```

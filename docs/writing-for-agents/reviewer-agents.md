@@ -110,23 +110,31 @@ As of 2026-12, from one PR of ~430 files (+30k lines) built by ~10 agents (lol, 
 | 2. **Split by owner glob** | one `split/<agent>.jsonl` per agent, same globs as its [file set](../ai-agents/hive-mind.md#-the-file-set-is-the-lock); no match → `unowned.jsonl`, assigned by the coordinator | a thread on a file nobody owns is silently dropped |
 | 3. **Fix or answer** | each agent fixes its own threads, writes `replies/<agent>.jsonl`: `{"id", "body"}` | two agents edit one file to answer one thread |
 | 4. **Merge + refuse** | replies ≡ open threads: same id set, one each, no empty body | a half-answered round looks done |
-| 5. **Post, then resolve what posted** | 10 replies per GraphQL mutation; resolve only the threads whose reply returned a comment id; check every result; bodies from JSON, never a heredoc | a failed reply leaves a thread resolved with no answer; a backtick in a body breaks the shell |
+| 5. **Post, then resolve what posted** | 10 replies per GraphQL mutation; resolve only the threads whose reply returned a comment id; check every result; a thread already ending in our identical reply is resolved without a second one; bodies from JSON, never a heredoc | a failed reply leaves a thread resolved with no answer; a retry after a failed resolve posts the reply twice; a backtick in a body breaks the shell |
 
 ```bash
 # 0. a fresh dir per round: last round's split or replies never leak into this one (mkdir refuses a reused round)
 dir=tmp/review/$PR/$ROUND
 mkdir -p "tmp/review/$PR" && mkdir "$dir" "$dir/split" "$dir/replies" || exit 1
 
-# 1. export - every page, open threads only; severity from the reviewer's tag in the body
+# 1. export - every page, open threads only; severity from the reviewer's tag in the body.
+#    Any failed page, GraphQL error or parse error: non-zero and no threads.json (temp file, then mv)
+set -o pipefail
 gh api graphql --paginate -F owner="$OWNER" -F repo="$REPO" -F pr="$PR" -f query='
   query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String) {
     repository(owner: $owner, name: $repo) { pullRequest(number: $pr) {
       reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor }
-        nodes { id isResolved path line comments(first: 1) { nodes { body } } } } } } }' |
-jq -s '[.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)
-  | .comments.nodes[0].body as $b
+        nodes { id isResolved path line
+          first: comments(first: 1) { nodes { body } }
+          last: comments(last: 1) { nodes { id body author { login } } } } } } } }' |
+jq -s 'if any(.[]; .errors) then error("graphql errors") else . end
+  | [.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)
+  | .first.nodes[0].body as $b
   | {id, path, line, body: $b,
-     severity: ($b | capture("(?i)\\b(?<s>critical|major|minor|nitpick|nit)\\b").s // "unknown")}]' > "$dir/threads.json"
+     severity: ($b | capture("(?i)\\b(?<s>critical|major|minor|nitpick|nit)\\b").s // "unknown"),
+     last_author: .last.nodes[0].author.login, last_body: .last.nodes[0].body}]' > "$dir/threads.json.tmp" \
+  && mv "$dir/threads.json.tmp" "$dir/threads.json" \
+  || { rm -f "$dir/threads.json.tmp"; echo "export failed - no threads.json"; exit 1; }
 
 # 2. split - owners.tsv: "<agent>\t<glob>", first match wins
 jq -c '.[]' "$dir/threads.json" | while read -r t; do
@@ -141,23 +149,36 @@ jq -e -n --slurpfile t "$dir/threads.json" --slurpfile r "$dir/replies.json" '
   ($t[0] | map(.id) | sort) == ($r[0] | map(.id) | sort) and all($r[0][]; (.body | length) > 0)' > /dev/null \
   || { echo "replies do not match open threads 1:1 - not posting"; exit 1; }
 
-# 5. reply, then resolve only the threads whose reply landed; every result is checked
+# 5. reply, then resolve only the threads whose reply landed; every result is checked.
+#    A thread whose last comment is already our identical reply (its resolve failed before) is only resolved.
+me=$(gh api user --jq .login) || exit 1
+jq -n --slurpfile t "$dir/threads.json" --slurpfile r "$dir/replies.json" --arg me "$me" '
+  ($t[0] | map({(.id): .}) | add // {}) as $by
+  | $r[0] | map(. + {posted: ($by[.id].last_author == $me and $by[.id].last_body == .body)})' > "$dir/plan.json" || exit 1
 fails=0
 while read -r batch; do
-  q=$(jq -r 'to_entries | map("r\(.key): addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: \(.value.id | tojson), body: \(.value.body | tojson)}) { comment { id } }")
-    | "mutation { " + join(" ") + " }"' <<< "$batch")
-  res=$(gh api graphql -f query="$q" 2> /dev/null) || true   # a partial failure still returns data
-  ok=$(jq -c --argjson res "${res:-null}" '[to_entries[] | select($res.data["r\(.key)"].comment.id? != null) | .value.id]' <<< "$batch")
-  lost=$(jq -r --argjson ok "$ok" '.[] | select([.id] - $ok | length > 0) | "reply failed, left open: \(.id)"' <<< "$batch")
-  [ -z "$lost" ] || { printf '%s\n' "$lost" >&2; fails=1; }
+  ok=$(jq -c '[.[] | select(.posted) | .id]' <<< "$batch")
+  todo=$(jq -c '[.[] | select(.posted | not)]' <<< "$batch")
+  if [ "$todo" != "[]" ]; then
+    q=$(jq -r 'to_entries | map("r\(.key): addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: \(.value.id | tojson), body: \(.value.body | tojson)}) { comment { id } }")
+      | "mutation { " + join(" ") + " }"' <<< "$todo")
+    res=$(gh api graphql -f query="$q" 2> /dev/null) || true   # a partial failure still returns data
+    # record each landed comment by thread: the audit trail a retry checks against
+    jq -c --argjson res "${res:-null}" 'to_entries[] | ($res.data["r\(.key)"].comment.id? // empty) as $c
+      | {thread: .value.id, comment: $c}' <<< "$todo" >> "$dir/posted.jsonl"
+    landed=$(jq -c --argjson res "${res:-null}" '[to_entries[] | select($res.data["r\(.key)"].comment.id? != null) | .value.id]' <<< "$todo")
+    lost=$(jq -r --argjson ok "$landed" '.[] | select([.id] - $ok | length > 0) | "reply failed, left open: \(.id)"' <<< "$todo")
+    [ -z "$lost" ] || { printf '%s\n' "$lost" >&2; fails=1; }
+    ok=$(jq -c -n --argjson a "$ok" --argjson b "$landed" '$a + $b')
+  fi
   [ "$ok" = "[]" ] && continue
   q=$(jq -r 'to_entries | map("s\(.key): resolveReviewThread(input: {threadId: \(.value | tojson)}) { thread { isResolved } }")
     | "mutation { " + join(" ") + " }"' <<< "$ok")
   res=$(gh api graphql -f query="$q" 2> /dev/null) || true
   lost=$(jq -r --argjson res "${res:-null}" 'to_entries[] | select(($res.data["s\(.key)"].thread.isResolved? // false) | not) | "resolve failed: \(.value)"' <<< "$ok")
   [ -z "$lost" ] || { printf '%s\n' "$lost" >&2; fails=1; }
-done < <(jq -c '[range(0; length; 10) as $i | .[$i:$i+10]][]' "$dir/replies.json")
-[ "$fails" = 0 ] || { echo "threads left open - listed above; answer them in the next round"; exit 1; }
+done < <(jq -c '[range(0; length; 10) as $i | .[$i:$i+10]][]' "$dir/plan.json")
+[ "$fails" = 0 ] || { echo "threads left open - listed above; the next round resolves an already-answered one without replying"; exit 1; }
 ```
 Wrap it as one repo command (`bin/pr-reply <pr> --file replies.json`) so no agent re-derives it.
 

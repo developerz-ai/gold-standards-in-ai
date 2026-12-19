@@ -161,7 +161,7 @@ CI output *is* a prompt. Optimize it:
 | Class | Fingerprint | Action |
 |---|---|---|
 | **code** | compiler `file:line:col: error:`, a test `FAILED:` block with its expansion, the failed-test list, `SUMMARY: *Sanitizer`, the red gate stage | read the causes, fix, reproduce with the scoped command |
-| **infra** | job `cancelled` with no cause line, runner lost / shutdown signal, package-manager baseline or registry fetch errors (`failed to fetch`, `Could not resolve host`) | rerun the failed jobs only, only after the run **finished** |
+| **infra** | job `cancelled` with no cause line, runner lost / shutdown signal, a fetch error **on a runner or package-manager line** (vcpkg, apt, git, the Actions runner) — never a bare "fetch failed" from the app's own tests | rerun the failed jobs only, only after the run **finished** |
 | **setup** | the gate's precondition exit (`75`) and its `missing:` lines | fix the runner image or the setup step; a rerun changes nothing |
 
 ```bash
@@ -175,6 +175,8 @@ jobs=$(gh run view "$run" --json jobs --jq '.jobs[]
   || { echo "run $run: cannot list jobs"; exit 1; }
 setup_re='^missing:|exit (code|status) 75\b'   # one pattern: detection and extraction cannot disagree
 cause_re=':[0-9]+:[0-9]+: (fatal )?error:|FAILED:|with expansion:|SUMMARY: [A-Za-z]+Sanitizer'
+# infra only with a tool's own diagnostic: the app's tests print "fetch failed" too
+infra_re='runner has received a shutdown signal|lost communication with the server|^vcpkg.*(error|failed)|^error: .*(baseline|registry|failed to fetch)|^E: Failed to fetch|^Err:[0-9]+ http|^fatal: unable to access|^error: RPC failed'
 infra=()
 while IFS=$'\t' read -r id name concl; do
   [ -n "$id" ] || continue
@@ -186,7 +188,7 @@ while IFS=$'\t' read -r id name concl; do
   causes=$(grep -E -A6 "$cause_re" <<< "$log"; grep -E -A20 'The following tests FAILED' <<< "$log")
   if setup=$(grep -E "$setup_re" <<< "$log"); then class=setup; causes=$setup
   elif [ -n "$causes" ]; then class=code
-  elif [ "$concl" = cancelled ] || grep -qiE 'runner .*(lost|shutdown)|failed to fetch|could not resolve host' <<< "$log"; then
+  elif [ "$concl" = cancelled ] || grep -qiE "$infra_re" <<< "$log"; then
     class=infra; infra+=("$id")
   else class=code; causes=$(tail -n 30 <<< "$log"); fi
   printf '== %s [%s] %s\n%s\n' "$name" "$class" "$concl" "$(head -n 80 <<< "$causes")"
