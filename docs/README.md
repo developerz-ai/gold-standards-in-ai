@@ -5,7 +5,7 @@
 | Where | What lives there |
 |---|---|
 | [🧠 Philosophy](00-philosophy.md) | AI-first development and the principles behind this knowledge base. |
-| [✍️ Writing for agents](writing-for-agents/README.md) | Context, tooling, behavioral rules, and verification for coding agents — incl. [prompts for weak models](writing-for-agents/prompts-for-weak-models.md). |
+| [✍️ Writing for agents](writing-for-agents/README.md) | Context, tooling, behavioral rules, and verification for coding agents — incl. [prompts for weak models](writing-for-agents/prompts-for-weak-models.md) and [system prompts you ship](writing-for-agents/system-prompts.md). |
 | [🏗️ Architecture](architecture/README.md) | Monorepo, SRP, testing, data shape, API contracts, security, [resource lifetimes](architecture/resource-lifetimes.md), [memory & leaks](architecture/memory-and-leaks.md), [query shape](architecture/query-shape.md). |
 | [🧰 Stack](stack/README.md) | One doc per layer — SolidJS, Bun + Hono, Rust, databases, mobile. |
 | [🛠️ Developer experience](developer-experience/README.md) | `bin/` scripts, dev VPS, the inner loop, CI/CD for agents, [cheap CI](developer-experience/cheap-cicd.md), smart builds, [dependency updates](developer-experience/dependency-updates.md). |

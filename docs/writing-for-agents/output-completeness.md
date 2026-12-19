@@ -117,7 +117,7 @@ Prompts lower the rate. Architecture removes the incentive: if no single call ha
 | Knob | Rule | Tag |
 |---|---|---|
 | **Max output tokens** | Never lowball. Hitting the cap cuts mid-thought. Claude API as of 2026-09: current models allow up to 128K; default ~16K non-streaming, ~64K streaming; large values require streaming to avoid HTTP timeouts. | [ours, API docs 2026-09] |
-| **Effort / reasoning depth** | Raise it for completeness-sensitive work. Claude (`output_config.effort`: `low`…`max`): `claude-opus-5-5` defaults to `medium` — set `high`/`xhigh` explicitly for coding and long agentic runs. | [ours, API docs 2026-09] |
+| **Effort / reasoning depth** | Per task and per model tier, not one run-wide level → [system-prompts](system-prompts.md#-reasoning-effort--per-task-per-model-tier). Raise it on the completeness-sensitive step (a large codemod, a judge), measured by an A/B. Claude (`output_config.effort`: `low`…`max`): `claude-opus-5-5` defaults to `medium`. | [ours, API docs 2026-09] |
 | **Task budget** (where supported) | An *advisory* token budget the model can see lets it pace and finish gracefully instead of being cut by an invisible cap. Size from observed healthy max × margin. | [ours] → [context-budget](../ai-agents/context-budget.md#-tune-by-measurement--this-part-is-not-deterministic) |
 | **Temperature / top-p** | Upstream advice: low temperature + low top-p for code. On current Claude models (Opus 4.7+, Opus 5.x, Fable 5.x) sampling params are **removed** (400). Don't rely on them. | [upstream] / [ours, 2026-09] |
 | **Surface** | Consumer chat UIs truncate history; APIs and CLI agents don't. Real work runs on API/CLI. | [upstream] |

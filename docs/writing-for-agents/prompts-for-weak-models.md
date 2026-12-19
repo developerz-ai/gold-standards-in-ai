@@ -2,7 +2,7 @@
 
 A cheaper or smaller model follows the **same rules** as the top one; it fails on the **shape** they arrive in. Interlocking negations, exceptions twenty lines below their rule, a demanded format with no example, thirty tools in view — a frontier model absorbs those; a small one picks a wrong branch and keeps going. Rewrite the shape, never drop the rule.
 
-Writing tool docs and recipes a weak model can execute is its own page → [../ai-agents/mcp-docs-for-agents.md](../ai-agents/mcp-docs-for-agents.md). Harness-side levers (edit format per tier, fewer tools, spill files) → [../ai-agents/harness-techniques.md](../ai-agents/harness-techniques.md).
+Writing tool docs and recipes a weak model can execute is its own page → [../ai-agents/mcp-docs-for-agents.md](../ai-agents/mcp-docs-for-agents.md). Harness-side levers (edit format per tier, fewer tools, spill files) → [../ai-agents/harness-techniques.md](../ai-agents/harness-techniques.md). Orchestrator vs worker prompts, asking per mode, effort per tier → [system-prompts.md](system-prompts.md).
 
 ## The rules
 
@@ -66,7 +66,7 @@ re-run it if it already ran twice, unless the failure is an infrastructure error
 | Rule | Because |
 |---|---|
 | Select by **measured capability class** (eval pass rate, edit-failure rate, window size), never by model-name string matching | a name match breaks on the next release and silently sends the wrong variant to an unknown model |
-| An unknown model gets the compact variant by default | the cheap BYOK long tail is exactly the set nobody hand-tuned |
+| No measurement yet → the **price tier** decides: cheap → compact; an unknown price → full | the same classification that sets [reasoning effort](system-prompts.md#-reasoning-effort--per-task-per-model-tier), so the two never disagree; an unpriced model is most often a new frontier release, and both variants carry the same rules anyway |
 | Same rules in both variants — **diff them in a test** | a compact variant that lost a rule is a policy fork |
 | Prove each variant on evals at **two tiers** before merge | a rewrite that helps the small model can hurt the large one → [../ai-agents/evals.md](../ai-agents/evals.md) |
 | Never A/B a prompt in production | a bug report cannot be reproduced without knowing which arm served it → [../workflow/shipping-doctrine.md](../workflow/shipping-doctrine.md) |

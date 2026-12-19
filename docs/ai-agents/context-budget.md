@@ -90,7 +90,8 @@ const changed = (paths: string[], last: Map<string, string>) =>
 | An instruction edit **mid-run** | appended as a reminder after the newest message ("`CLAUDE.md` changed: <diff>") | it reaches the model now and keeps every cached byte before it |
 | The system prompt, mid-run | **never** | a rewrite invalidates the whole prefix: every remaining step of the run re-bills it |
 
-- **Secret scrubbing keeps the union of old and new keys** for the rest of the run. A key removed from config can still sit in the transcript or a tool's output from before the reload; scrubbing only the new set leaks it.
+- **Only instruction files become reminders, never config files.** Config holds credentials; a config diff appended to the conversation sends a key to the provider and into the transcript.
+- **Everything rendered from disk passes the secret scrubber with the keys known after the latest reload**, and the scrubber keeps the union of old and new keys for the rest of the run. A key removed from config can still sit in the transcript or a tool's output from before the reload; scrubbing only the new set leaks it.
 - **Pin it with a test:** edit an instructions file mid-run, assert the next request is a byte prefix of the previous one plus the appended reminder ([prefix test](#-provider-notes--what-each-host-needs-as-of-2026-11)).
 
 ## 🎣 Lazy on both surfaces

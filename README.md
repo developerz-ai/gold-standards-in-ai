@@ -52,6 +52,7 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [output-completeness.md](docs/writing-for-agents/output-completeness.md) — 🧾 **beat model laziness** — no placeholders, no truncation, a guard that rejects `// ...rest`
 - [reviewer-agents.md](docs/writing-for-agents/reviewer-agents.md) — 🔎 **reviewer agents people trust** — precision gate, false-positive skip list, silent-failure lens, fresh-eyes loop, **one reply per thread** at 100+ threads
 - [prompts-for-weak-models.md](docs/writing-for-agents/prompts-for-weak-models.md) — 🪶 **prompts a cheaper model can follow** — same rules, flatter shape, unbreakable output contracts
+- [system-prompts.md](docs/writing-for-agents/system-prompts.md) — 📜 **system prompts you ship** — value per dollar, orchestrator vs worker, asking per mode, byte-stable tools, effort per tier
 
 ### 2. 🏗️ Architecture
 - [architecture/README.md](docs/architecture/README.md) — the index
