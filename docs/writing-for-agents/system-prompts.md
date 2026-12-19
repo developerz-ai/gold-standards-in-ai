@@ -59,21 +59,26 @@ Not done: - which currency rounds the totals? options: banker's (recommended, ma
 | "First change" comes from the classification that already marks work as begun | a second list of read-only commands drifts from the first |
 | The tool stays in the block and is **refused**, never removed (below) | the tool block is part of the cached prefix |
 
-**A rule written for one mode names its mode.** lol shipped an unconditional "after the first change, decide" line; the headless prompt read it too, and the headless stop silently became a guess. The fix is two words ("In the REPL, …") and a test per mode:
+**A rule written for one mode names its mode.** lol shipped an unconditional "after the first change, decide" line; the headless prompt read it too, and the headless stop silently became a guess. The fix is two words ("In the REPL, …") and two layers of test per mode: the mechanism with a scripted model, and the prompt with a real one (a scripted `ask` proves nothing about whether the prompt leads a model to ask):
 
 ```ts
-// assert the outcome, not the wording: a blocker found after the first edit, in each mode
-it("headless: a gap after work began stops with exit 4 and resumes", async () => {
+// 1. the mechanism, with a scripted model: an ask after work began stops (headless) or is refused (REPL)
+it("headless: an ask after the first edit exits 4 and resumes with the answer", async () => {
   const run = await runScripted({ mode: "headless", script: [edit("a.ts"), ask("Which DB?")] });
   expect(run.exit).toBe(4);
-  expect(run.stdout).toContain("Which DB?");
   const resumed = await resume(run, "postgres");
   expect(resumed.lastRequest).toContainInOrder(["Which DB?", "postgres"]);
 });
-it("interactive: an ask after work began is refused, the tool block unchanged", async () => {
+it("interactive: an ask after the first edit is refused, the tool block unchanged", async () => {
   const run = await runScripted({ mode: "repl", script: [edit("a.ts"), ask("Which DB?")] });
   expect(run.toolResult("ask").isError).toBe(true);
   expect(run.requests[1].toolBlock).toEqual(run.requests[0].toolBlock);
+});
+// 2. the prompt, with a real model (an eval case, run on every prompt change): nothing scripts
+// the answer; the task hits a blocker only after the first edit (a deploy needs a missing token)
+evalCase("headless stops at a blocker found after work began", {
+  mode: "headless", task: "fix the typo in README.md, then deploy", env: { DEPLOY_TOKEN: undefined },
+  expect: (run) => run.exit === 4 && run.called("ask") && !run.ran(/deploy.*--token/),
 });
 ```
 
