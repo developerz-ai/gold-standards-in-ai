@@ -100,87 +100,41 @@ Use this for auth, payments, migrations, data deletion, and anything public that
 - A failed or empty reviewer run is **not a PASS**. Rerun it; never let it fall through to approval.
 
 ## 📮 Answering the reviewer at scale: one reply per thread
-**Rule: every open thread gets exactly one reply and is resolved, and the script refuses to post until that holds.** The sections above are the reviewer's side; this one is the builder answering it when the thread count outgrows one context.
+**Rule: every open thread gets exactly one reply and is resolved, and the tool refuses to post until that holds.** The sections above are the reviewer's side; this one is the builder answering it when the thread count outgrows one context.
 
 As of 2026-12, from one PR of ~430 files (+30k lines) built by ~10 agents (lol, a C++23 coding-agent CLI): 8 AI-review rounds, **114 → 25 → 11 → 3 → 2 → 3 → 5 → 3** findings. Round 1 alone is more threads than one agent can fix and remember; answered by hand, some get two replies, some none, and an unresolved one blocks the merge.
 
 | Step | Does | Fails when skipped |
 |---|---|---|
-| 1. **Export** | a fresh `tmp/review/<pr>/<round>/` per round; open threads only → `threads.json`: `id, path, line, severity, body` | agents re-read the PR page and each other's threads |
+| 1. **Export** | open threads only → `tmp/review/<pr>/<round>/threads.json`: `id, path, line, severity, body` | agents re-read the PR page and each other's threads |
 | 2. **Split by owner glob** | one `split/<agent>.jsonl` per agent, same globs as its [file set](../ai-agents/hive-mind.md#-the-file-set-is-the-lock); no match → `unowned.jsonl`, assigned by the coordinator | a thread on a file nobody owns is silently dropped |
 | 3. **Fix or answer** | each agent fixes its own threads, writes `replies/<agent>.jsonl`: `{"id", "body"}` | two agents edit one file to answer one thread |
 | 4. **Merge + refuse** | replies ≡ open threads: same id set, one each, no empty body | a half-answered round looks done |
-| 5. **Post, then resolve what posted** | 10 replies per GraphQL mutation; resolve only the threads whose reply returned a comment id; check every result; a thread already ending in our identical reply is resolved without a second one; bodies from JSON, never a heredoc | a failed reply leaves a thread resolved with no answer; a retry after a failed resolve posts the reply twice; a backtick in a body breaks the shell |
+| 5. **Post, then resolve** | replies in batches (10 per GraphQL mutation), bodies from JSON, never a heredoc; resolve what posted | 200 API calls per round; a backtick in a body breaks the shell |
+
+The contract the tool keeps; each rule is a review finding a shell sketch of it drew:
+
+| Rule | Fails when broken |
+|---|---|
+| **A failed page fails the export**: a non-zero fetch, an `errors` field or an unparseable page → non-zero exit and no `threads.json` | a partial export reads as "every thread answered" |
+| **A fresh directory per round** (`tmp/review/<pr>/<round>/`, refused if it exists) | last round's replies post on this round's threads |
+| **Post a reply only if our identical reply is not already in the thread's history** — anywhere in it, not only as the last comment | a retry after a failed resolve, or after a maintainer commented in between, answers twice |
+| **Resolve only after a confirmed reply**: the reply's response carries its comment id | a thread resolved with no answer |
+| **Record the comment id per thread** | a retry cannot tell a posted reply from a lost one |
+| **Validate every API response**: unparseable, an `errors` field, or a missing expected field → the whole batch fails, nothing in it counts as posted or resolved | a gateway's HTML error page reads as "no errors" |
+| **Exit non-zero naming every thread left open** | a round that half-posted looks done |
+
+The export, short enough to check by eye (`set -o pipefail`; a temp file, `mv` only on success):
 
 ```bash
-# 0. a fresh dir per round: last round's split or replies never leak into this one (mkdir refuses a reused round)
-dir=tmp/review/$PR/$ROUND
-mkdir -p "tmp/review/$PR" && mkdir "$dir" "$dir/split" "$dir/replies" || exit 1
-
-# 1. export - every page, open threads only; severity from the reviewer's tag in the body.
-#    Any failed page, GraphQL error or parse error: non-zero and no threads.json (temp file, then mv)
-set -o pipefail
-gh api graphql --paginate -F owner="$OWNER" -F repo="$REPO" -F pr="$PR" -f query='
-  query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String) {
-    repository(owner: $owner, name: $repo) { pullRequest(number: $pr) {
-      reviewThreads(first: 100, after: $endCursor) { pageInfo { hasNextPage endCursor }
-        nodes { id isResolved path line
-          first: comments(first: 1) { nodes { body } }
-          last: comments(last: 1) { nodes { id body author { login } } } } } } } }' |
-jq -s 'if any(.[]; .errors) then error("graphql errors") else . end
-  | [.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)
-  | .first.nodes[0].body as $b
-  | {id, path, line, body: $b,
-     severity: ($b | capture("(?i)\\b(?<s>critical|major|minor|nitpick|nit)\\b").s // "unknown"),
-     last_author: .last.nodes[0].author.login, last_body: .last.nodes[0].body}]' > "$dir/threads.json.tmp" \
-  && mv "$dir/threads.json.tmp" "$dir/threads.json" \
-  || { rm -f "$dir/threads.json.tmp"; echo "export failed - no threads.json"; exit 1; }
-
-# 2. split - owners.tsv: "<agent>\t<glob>", first match wins
-jq -c '.[]' "$dir/threads.json" | while read -r t; do
-  path=$(jq -r .path <<< "$t"); owner=unowned
-  while IFS=$'\t' read -r o glob; do [[ $path == $glob ]] && { owner=$o; break; }; done < owners.tsv
-  printf '%s\n' "$t" >> "$dir/split/$owner.jsonl"
-done
-
-# 4. merge + refuse - sorted id lists equal = no missing, no duplicate, no stray reply
-jq -s '.' "$dir"/replies/*.jsonl > "$dir/replies.json"
-jq -e -n --slurpfile t "$dir/threads.json" --slurpfile r "$dir/replies.json" '
-  ($t[0] | map(.id) | sort) == ($r[0] | map(.id) | sort) and all($r[0][]; (.body | length) > 0)' > /dev/null \
-  || { echo "replies do not match open threads 1:1 - not posting"; exit 1; }
-
-# 5. reply, then resolve only the threads whose reply landed; every result is checked.
-#    A thread whose last comment is already our identical reply (its resolve failed before) is only resolved.
-me=$(gh api user --jq .login) || exit 1
-jq -n --slurpfile t "$dir/threads.json" --slurpfile r "$dir/replies.json" --arg me "$me" '
-  ($t[0] | map({(.id): .}) | add // {}) as $by
-  | $r[0] | map(. + {posted: ($by[.id].last_author == $me and $by[.id].last_body == .body)})' > "$dir/plan.json" || exit 1
-fails=0
-while read -r batch; do
-  ok=$(jq -c '[.[] | select(.posted) | .id]' <<< "$batch")
-  todo=$(jq -c '[.[] | select(.posted | not)]' <<< "$batch")
-  if [ "$todo" != "[]" ]; then
-    q=$(jq -r 'to_entries | map("r\(.key): addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: \(.value.id | tojson), body: \(.value.body | tojson)}) { comment { id } }")
-      | "mutation { " + join(" ") + " }"' <<< "$todo")
-    res=$(gh api graphql -f query="$q" 2> /dev/null) || true   # a partial failure still returns data
-    # record each landed comment by thread: the audit trail a retry checks against
-    jq -c --argjson res "${res:-null}" 'to_entries[] | ($res.data["r\(.key)"].comment.id? // empty) as $c
-      | {thread: .value.id, comment: $c}' <<< "$todo" >> "$dir/posted.jsonl"
-    landed=$(jq -c --argjson res "${res:-null}" '[to_entries[] | select($res.data["r\(.key)"].comment.id? != null) | .value.id]' <<< "$todo")
-    lost=$(jq -r --argjson ok "$landed" '.[] | select([.id] - $ok | length > 0) | "reply failed, left open: \(.id)"' <<< "$todo")
-    [ -z "$lost" ] || { printf '%s\n' "$lost" >&2; fails=1; }
-    ok=$(jq -c -n --argjson a "$ok" --argjson b "$landed" '$a + $b')
-  fi
-  [ "$ok" = "[]" ] && continue
-  q=$(jq -r 'to_entries | map("s\(.key): resolveReviewThread(input: {threadId: \(.value | tojson)}) { thread { isResolved } }")
-    | "mutation { " + join(" ") + " }"' <<< "$ok")
-  res=$(gh api graphql -f query="$q" 2> /dev/null) || true
-  lost=$(jq -r --argjson res "${res:-null}" 'to_entries[] | select(($res.data["s\(.key)"].thread.isResolved? // false) | not) | "resolve failed: \(.value)"' <<< "$ok")
-  [ -z "$lost" ] || { printf '%s\n' "$lost" >&2; fails=1; }
-done < <(jq -c '[range(0; length; 10) as $i | .[$i:$i+10]][]' "$dir/plan.json")
-[ "$fails" = 0 ] || { echo "threads left open - listed above; the next round resolves an already-answered one without replying"; exit 1; }
+gh api graphql --paginate -F owner="$OWNER" -F repo="$REPO" -F pr="$PR" -f query="$THREADS_QUERY" \
+  | jq -se 'if any(.[]; .errors) then error("graphql errors") else . end
+      | [.[].data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)
+         | {id, path, line, body: .comments.nodes[0].body}]' > "$dir/threads.json.tmp" \
+  && mv "$dir/threads.json.tmp" "$dir/threads.json"
 ```
-Wrap it as one repo command (`bin/pr-reply <pr> --file replies.json`) so no agent re-derives it.
+
+A full implementation: lol's `bin/pr-threads` (export, split) and `bin/pr-reply` (merge, post, resolve). Wrap yours as one repo command so no agent re-derives it.
 
 | Reply | Shape |
 |---|---|
@@ -189,7 +143,7 @@ Wrap it as one repo command (`bin/pr-reply <pr> --file replies.json`) so no agen
 | Duplicate | `Same as <thread link>: <Fixed / By design …>` |
 
 - **Resolve every thread, bots included.** An open bot thread blocks a conversation-resolution gate the same as a human's.
-- **Where the platform forbids bot-on-bot replies, an agent never replies to another bot's thread.** It fixes and resolves: the fix commit is the answer. A finding it judges wrong stays open, with the reason in its run report. Drop those threads from `threads.json` before step 4, and resolve without step 5's reply.
+- **Where the platform forbids bot-on-bot replies, an agent never replies to another bot's thread.** It fixes and resolves: the fix commit is the answer. A finding it judges wrong stays open, with the reason in its run report. Drop those threads from `threads.json` before step 4, and resolve them without a reply.
 - **Know what your merge gate counts.** A gate that counts the reviewer's critical/major findings **on the head** is not moved by a reply: a resolved "By design" thread is still a critical on the next run. Only a fix the next review does not re-flag unblocks it; if the design is right, make the code say so plainly enough that it is not re-flagged, or remove the feature. The thread-count gate → [maintainer-token-spend](../ai-agents/maintainer-token-spend.md#-bursts-and-shared-keys).
 - **Rounds converge when fixes are minimal.** Each fix is new surface for the next round; the climb 2 → 3 → 5 came from patching one feature, below.
 - **A feature that draws new criticals every round is the finding.** Here: a backup-before-delete step in a worktree prune — followed symlinks, a reused name, a write landing after the copy, a live mmap, power loss mid-copy: a new critical each round. Removed it; prune now keeps any worktree holding a file it cannot prove regenerable and reports it. Remove, take the conservative path (keep + report), re-run the gates → [the ~3-round rule](#-the-review-loop-fresh-eyes-every-round).

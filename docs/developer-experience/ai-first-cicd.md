@@ -161,46 +161,30 @@ CI output *is* a prompt. Optimize it:
 | Class | Fingerprint | Action |
 |---|---|---|
 | **code** | compiler `file:line:col: error:`, a test `FAILED:` block with its expansion, the failed-test list, `SUMMARY: *Sanitizer`, the red gate stage | read the causes, fix, reproduce with the scoped command |
-| **infra** | job `cancelled` with no cause line, runner lost / shutdown signal, a fetch error **on a runner or package-manager line** (vcpkg, apt, git, the Actions runner) — never a bare "fetch failed" from the app's own tests | rerun the failed jobs only, only after the run **finished** |
+| **infra** | by **step metadata**: the failed step is a runner or package-manager step (checkout, toolchain setup, dependency install, cache restore), or the job was cancelled / lost its runner with no cause line | rerun that job, by id, after the run **finished** |
 | **setup** | the gate's precondition exit (`75`) and its `missing:` lines | fix the runner image or the setup step; a rerun changes nothing |
+| **log unavailable** | the log expired or would not fetch | open the job page; no rerun advice |
+
+The contract the tool keeps; each rule is a review finding a shell sketch of it drew:
+
+| Rule | Fails when broken |
+|---|---|
+| **Infra comes only from step metadata, never from log text.** The app's own build and tests print "fetch failed" and "could not resolve host" too | an app's network test fails, is classed infra, and is rerun as a flake |
+| **Causes beat infra.** A job with a cause line is code, even if it was cancelled later | a real compiler error is rerun |
+| **Read the jobs once; one job's failed lookup never ends the loop** | the first expired log hides every other leg's cause |
+| **Strip ANSI and timestamps, print causes only, capped per job** | the agent reads thousands of lines and the wrong leg |
+| **Rerun by job id, only after the run finished.** `gh run rerun --failed` reruns the code failures beside the infra one | code failures rerun, legs billed twice, the agent learns to [re-run instead of read](#5-failures-must-be-readable-by-the-agent-that-caused-them) |
+
+The step metadata, in one call:
 
 ```bash
-#!/usr/bin/env bash
-# ci-triage <run-id>   One block per failed job: class + cause lines. Prints the rerun for infra jobs only.
-set -uo pipefail   # no -e: one job's failed lookup must not end the loop over the others
-run=$1
-state=$(gh run view "$run" --json status --jq .status) || { echo "run $run: cannot read it"; exit 1; }
-jobs=$(gh run view "$run" --json jobs --jq '.jobs[]
-  | select(.conclusion == "failure" or .conclusion == "cancelled") | [.databaseId, .name, .conclusion] | @tsv') \
-  || { echo "run $run: cannot list jobs"; exit 1; }
-setup_re='^missing:|exit (code|status) 75\b'   # one pattern: detection and extraction cannot disagree
-cause_re=':[0-9]+:[0-9]+: (fatal )?error:|FAILED:|with expansion:|SUMMARY: [A-Za-z]+Sanitizer'
-# infra only with a tool's own diagnostic: the app's tests print "fetch failed" too
-infra_re='runner has received a shutdown signal|lost communication with the server|^vcpkg.*(error|failed)|^error: .*(baseline|registry|failed to fetch)|^E: Failed to fetch|^Err:[0-9]+ http|^fatal: unable to access|^error: RPC failed'
-infra=()
-while IFS=$'\t' read -r id name concl; do
-  [ -n "$id" ] || continue
-  if ! raw=$(gh run view --job "$id" --log-failed 2>/dev/null) || [ -z "$raw" ]; then
-    printf '== %s [log unavailable] %s - expired or unfetchable; open the job page, no rerun advice\n' "$name" "$concl"
-    continue
-  fi
-  log=$(cut -f3- <<< "$raw" | sed -E 's/\x1b\[[0-9;]*[A-Za-z]//g; s/^[0-9-]+T[0-9:.]+Z //')
-  causes=$(grep -E -A6 "$cause_re" <<< "$log"; grep -E -A20 'The following tests FAILED' <<< "$log")
-  if setup=$(grep -E "$setup_re" <<< "$log"); then class=setup; causes=$setup
-  elif [ -n "$causes" ]; then class=code
-  elif [ "$concl" = cancelled ] || grep -qiE "$infra_re" <<< "$log"; then
-    class=infra; infra+=("$id")
-  else class=code; causes=$(tail -n 30 <<< "$log"); fi
-  printf '== %s [%s] %s\n%s\n' "$name" "$class" "$concl" "$(head -n 80 <<< "$causes")"
-done <<< "$jobs"
-# by job id: `--failed` would also rerun the code failures beside them
-if [ "${#infra[@]}" -gt 0 ] && [ "$state" != completed ]; then echo "infra: run is $state - rerun after it finishes"
-else for id in "${infra[@]}"; do echo "infra: gh run rerun $run --job $id"; done; fi
+gh run view "$RUN" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
+  | {id: .databaseId, name, conclusion, failed_step: ([.steps[] | select(.conclusion == "failure") | .name][0])}'
 ```
 
-- **Causes beat infra.** A leg with a compiler error that was later cancelled is code, not a flake — check causes before the cancelled conclusion.
-- **Rerun only infra, by job id, only after the run finished.** `gh run rerun --failed` reruns the code failures too; a rerun on a still-running run races the remaining legs and bills them twice; a rerun of a code failure trains the agent to [re-run instead of read](#5-failures-must-be-readable-by-the-agent-that-caused-them).
-- **Never poll CI in a loop.** One blocking wait (`gh run watch "$run" --exit-status`, or a repo `bin/pr-wait <pr>` on the event stream), then one `ci-triage` → [the hook that refuses wait loops](../writing-for-agents/permissions.md).
+A full implementation: lol's `bin/ci-failures`.
+
+- **Never poll CI in a loop.** One blocking wait (`gh run watch "$run" --exit-status`, or a repo `bin/pr-wait <pr>` on the event stream), then one `bin/ci-failures` → [the hook that refuses wait loops](../writing-for-agents/permissions.md).
 
 ## 6. Merge → deploy without a human bottleneck
 
