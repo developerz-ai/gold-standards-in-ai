@@ -21,6 +21,7 @@ The throughline: **an agent is only as good as the context and tooling you hand 
 | 11 | [output-completeness.md](output-completeness.md) | 🧾 Beat model laziness — no placeholders, no truncation, a guard that rejects them |
 | 12 | [reviewer-agents.md](reviewer-agents.md) | 🔎 Reviewer agents people trust — precision gate, false-positive skip list, silent-failure lens, parallel specialist lenses, fresh-eyes loop, one reply per review thread |
 | 13 | [prompts-for-weak-models.md](prompts-for-weak-models.md) | 🪶 Prompts a cheaper model can follow — same rules, flatter shape, output contracts, before/after |
+| 14 | [system-prompts.md](system-prompts.md) | 📜 System prompts you ship — value per dollar, orchestrator vs worker, asking per mode, byte-stable tool surface, effort per tier |
 
 Building with a team of agents inside one of those commands? → [../ai-agents/hive-mind.md](../ai-agents/hive-mind.md).
 

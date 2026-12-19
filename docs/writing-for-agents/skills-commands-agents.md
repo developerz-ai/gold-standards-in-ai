@@ -103,7 +103,7 @@ Backend specialist. This project.
 Why subagents matter:
 - **Parallelism** — `backend-expert` writes code while `infra-expert` handles deploy, simultaneously.
 - **Isolation** — each has its own context, model, and skills. Not its own checkout: subagents share a working tree and the file set is the lock; when a tree of its own is earned → [../ai-agents/hive-mind.md](../ai-agents/hive-mind.md#-worktrees-when).
-- **Model control** — cheap/fast model for simple work, top-tier model for hard work.
+- **Model control** — cheap/fast model for simple work, top-tier model for hard work; reasoning effort set per task too → [system-prompts.md](system-prompts.md#-reasoning-effort--per-task-per-model-tier).
 
 ### One subagent per app — the fleet pattern
 In a [monorepo](../architecture/monorepo.md), the highest-value roster is **one specialist per app/workspace**, named after the directory it owns: `api-dev`, `frontend-dev`, `jobs-dev`, `router-dev`, `docs-dev`… Each file carries what an expert in *that* app must know:
