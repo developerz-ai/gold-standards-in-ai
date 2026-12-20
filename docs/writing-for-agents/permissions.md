@@ -115,7 +115,10 @@ Row 2 holds as for the wait loop: no gate recovers discarded work, so the backst
 
 ```bash
 # core of snapshot-tree — the real index, HEAD and the files are never touched
-paths=(); for d in src docs scripts; do [ -d "$d" ] && paths+=("$d"); done   # source dirs only — an untracked .env outside them is never captured
+paths=()   # source roots only — an untracked .env outside them is never captured
+for d in src docs scripts; do   # a root that exists, or one HEAD tracks (a deleted src/ is a change to record)
+  { [ -d "$d" ] || [ -n "$(git ls-tree -d --name-only HEAD -- "$d")" ]; } && paths+=("$d")
+done
 [ ${#paths[@]} -gt 0 ] || { echo "snapshot-tree: no source dirs to snapshot" >&2; exit 0; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export GIT_INDEX_FILE="$tmp/index"          # throwaway index

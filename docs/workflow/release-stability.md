@@ -65,7 +65,7 @@ Write the list down, in the repo. Unlisted = not promised.
 
 | Rule | Check |
 |---|---|
-| a removal or rename ships its alias, marked `@deprecated`, for **≥ one minor** first | compare the entry file's export names against a **minor tag** of the current major (`vN.M.0`, `M ≥ 1`): a name that is gone must have carried `@deprecated` there. A deprecation added only in a patch doesn't count |
+| a removal or rename ships its alias, marked `@deprecated`, for **≥ one minor** first | detect removals against the **last published release** (a name added in `v1.2.0` and gone in `v2.0.0` is caught); each removed name must have carried `@deprecated` in a **published minor** of the current major (`vN.M.0`, `M ≥ 1`). A deprecation added only in a patch doesn't count |
 | the upgrade guide names every edit across one major | an upgrade across one major names nothing a minor didn't already warn about |
 | the marker lives in the type/doc comment | the editor shows it; no runtime deprecation logging |
 
@@ -141,7 +141,8 @@ The bump refuses before any file moves; `--check` refuses again before a tag is 
 | the tag and every manifest agree **before** any publish (`bin/release --check X.Y.Z`) | 30 manifests all read `1.2.0` while the tag said `v1.10.1`; each publish died `EPUBLISHCONFLICT`, halfway through |
 | the publish list is derived from the workspaces; an empty list refuses | a hand list misses the package added last month |
 | a version already on the registry is skipped and logged | a partial publish can't resume |
-| a partial publish is **resumed** by re-running the release workflow on the **same** tag: `gh workflow run release.yml --ref vX.Y.Z` | the operator publishes the rest by hand, or moves the tag |
+| a partial publish is **resumed** by re-running the release workflow on the **same** tag: `gh workflow run release.yml --ref vX.Y.Z`; the dist-tag is resolved **per package** — `latest` never moves backward | the operator publishes the rest by hand, or moves the tag; a resumed `2.1.1` steals `latest` from `2.1.2` |
+| an already-published version is skipped only when the registry's `dist.integrity` equals the tarball's | the registry holds different bytes and the run reports success |
 | a pushed tag is never moved or deleted; a broken tag is **abandoned** and the next patch tagged | provenance attests one tag, two commits |
 | one `release` concurrency group, `cancel-in-progress: false` — runs never overlap | a cancelled run leaves half the packages published; two overlapping runs race `latest` |
 | a `v*` tag whose version the registry lacks is found by the daily audit and resumed as above | GitHub keeps one **pending** run per group: a third dispatch replaces the waiting one, silently |
@@ -185,13 +186,14 @@ jobs:
           bin/build
           dirs="$(bin/list-workspaces --publishable)"
           [ -n "$dirs" ] || { echo "::error::no publishable workspaces"; exit 1; }
-          mkdir dist-pack
-          for dir in $dirs; do
-            file="$(cd "$dir" && npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/dist-pack" --json | jq -r '.[0].filename')"
+          mkdir dist-pack; i=0
+          for dir in $dirs; do                 # one subdir per package: `@a/b` and `a-b` both pack to a-b-<v>.tgz
+            i=$((i + 1)); mkdir "dist-pack/$i"
+            file="$(cd "$dir" && npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/dist-pack/$i" --json | jq -r '.[0].filename')"
             name="$(jq -r .name "$dir/package.json")"
-            printf '%s\t%s\n' "$name" "$file" >> dist-pack/order.tsv
+            printf '%s\t%s\n' "$name" "$i/$file" >> dist-pack/order.tsv
           done
-          (cd dist-pack && sha256sum -- *.tgz > SHA256SUMS)
+          (cd dist-pack && sha256sum -- */*.tgz > SHA256SUMS)
       - uses: actions/upload-artifact@<sha>
         with: { name: dist-pack, path: dist-pack/ }
   publish:
@@ -216,11 +218,18 @@ jobs:
           sha256sum --check --strict SHA256SUMS
           VERSION="${GITHUB_REF_NAME#v}"
           while IFS=$'\t' read -r name file; do
-            if npm view "$name@$VERSION" version >/dev/null 2>&1; then
-              echo "::notice::skipping $name@$VERSION - already published"
+            local_sri="sha512-$(openssl dgst -sha512 -binary "$file" | base64 -w0)"
+            if remote_sri="$(npm view "$name@$VERSION" dist.integrity 2>/dev/null)" && [ -n "$remote_sri" ]; then
+              [ "$remote_sri" = "$local_sri" ] || { echo "::error::$name@$VERSION on the registry differs from this tag's tarball"; exit 1; }
+              echo "::notice::skipping $name@$VERSION - already published, integrity matches"
               continue
             fi
-            npm publish "./$file" --ignore-scripts --access public --tag "$DIST_TAG"
+            tag="$DIST_TAG"           # resuming an older version never moves latest backward
+            cur="$(npm view "$name" dist-tags.latest 2>/dev/null || true)"
+            if [ "$tag" = latest ] && [ -n "$cur" ] && [ "$(printf '%s\n' "$cur" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+              tag=backport
+            fi
+            npm publish "./$file" --ignore-scripts --access public --tag "$tag"
           done < order.tsv
 ```
 
