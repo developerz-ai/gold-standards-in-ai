@@ -78,3 +78,43 @@ Categories (`core`, `infra`, `libraries`, `ai`, `tools`, `docs`) give the agent 
 - **Explicit exports.** Each package declares its public API via `exports`.
 - **`db` = schema only. `domain` = pure types, no I/O.** Keep the dependency graph acyclic.
 - **One reason to change per package.** [→ SOLID/SRP](solid-srp.md)
+
+## 🪜 Package tiers — imports only go down
+
+A package imports from **strictly lower tiers**. Never sideways within a tier, never upward. Enforced by a boundaries script in the gate, not by review.
+
+| Tier | Example packages (one agent-built framework, 2026-08) |
+|---|---|
+| 0 | `core`, `schema` |
+| 1 | `i18n`, `money`, `time`, `cache`, `db`, `storage`, `flags` |
+| 2 | `entity`, `policy`, `http`, `auth` |
+| 3 | `action`, `query`, `jobs`, `realtime` |
+| 4 | `render`, `mcp`, `ai`, `mail`, `ui`, `notify` |
+| 5 | `admin`, `testing`, `cli` |
+
+| Rule | Enforced by | Fails when |
+|---|---|---|
+| the tier table in `CLAUDE.md` has an **executable copy** (`scripts/lib/tiers.ts`) and they must agree | the boundaries check | the prose table and the script drift |
+| every sideways edge is **declared on one line** with a linked record of why | the edge list in the executable table | an exception exists with no decision behind it |
+| the **floor** is enforced too: a package above the tier its imports allow needs a reason row — what moving it **down** would legalise | `FLOOR_ABOVE` rows; a blank reason is an error | a package drifts up with no reason (`X_TIER_FLOOR_UNDECLARED`) |
+| a reason row for a package that has reached its floor is an error | the same check, reversed | the record outlives its reason (`X_TIER_FLOOR_STALE`) |
+| relative imports across packages (`../../other/src/x`) are resolved and checked like package specifiers | the boundaries check follows relative specifiers | a test dodges the rule with a path — one did, with a comment saying so |
+| a new package picks its tier **first** | review of the PR adding it | it fits no tier → **a design to fix, never a wider table** |
+
+### An edge is a decision with a record
+
+```markdown
+- `core → schema` — the reverse stays forbidden: `schema` is in every bundle graph.
+- `realtime → query` — a live query is a query.
+- `cli → testing` — already a runtime dependency of the CLI.
+```
+
+| Practice | Measured case |
+|---|---|
+| **measure the edge in bytes** before declaring it (`bun build --target=browser --minify`, one entry per import) | a new `core → schema` edge alone took a core-only chunk from 6,362 B to 19,018 B; with an honest `"sideEffects": false` on the imported package it cost ~1 kB, and one consumer chunk got 7.8 kB **smaller** because duplicates were deleted |
+| an edge that deletes duplicated code earns its place | five declarations were copied across tiers and held equal by 394 lines of pin test in a top-tier package |
+| prefer moving a package to its floor over keeping an exception | `admin → ui` was deleted by moving `ui` down a tier: "an exception line in an enforcement table is a rule with a hole in it" |
+| a necessary upward read stays **one file wide**, scanned by a test | one package's only `db` importer is `tx-scope.ts`; a second importer fails the build |
+| choose the edge over an injected hook when forgetting the hook is silent | an injected `configure…Transactions()` boot call was rejected: forgotten, it does nothing and the gate stays green → [abstractions & growth](abstractions-and-growth.md#-declared-but-never-wired--the-dominant-ai-written-defect) |
+
+Third-party dependencies sit at the bottom of this picture, behind one port each → [build vs wrap](build-vs-wrap.md).

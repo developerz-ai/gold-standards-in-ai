@@ -95,6 +95,84 @@ State it explicitly against a [no-dual-paths doctrine](../workflow/shipping-doct
 
 > If **more than ~3 entities** need the hatch, the abstraction is wrong. Stop and redesign rather than widen it.
 
+## 🧱 A closed set of kinds — the scope fence
+
+Pick a small, closed set of primitive kinds (one agent-built framework: eight — entity, policy, action, mutator, query, job, route, task). **A feature that fits none doesn't ship.**
+
+| Rule | Mechanism |
+|---|---|
+| the set is executable, not prose | one exported list (`PRIMITIVE_KINDS`), pinned at its count by a test — a ninth kind is a failing test, not a PR comment |
+| new capability = **factory returning an existing kind** | an LLM call returns an `action`; a table backfill returns a `job`; an upload returns a pair of actions |
+| factories are a list, never a count or ordinal | one `PRIMITIVE_FACTORIES` list, sorted; a test fails on an exported factory with no row, and on a row nothing exports. Three file headers each claimed "the fourth instance" — at most one was right |
+| something with nothing to project is not a primitive | a delivery mechanism (a socket channel) that names a query and a policy stays mechanism, with no row |
+
+Why a factory, not a new kind: the returned value **inherits every projection** — REST route, typed client, agent tool, job, contract test, manifest row, one authz object. A new kind inherits none and must be taught to each surface.
+
+### Extend by wrapping values, not by hooks
+
+| The opinion lives in | To change it | Cost |
+|---|---|---|
+| a base class | subclass, override, monkey-patch | breaks on the next minor |
+| a lifecycle hook | find the hook, hope it exists | no hook → fork |
+| a config DSL | wait for the option | a year |
+| **a value returned by a function** | **call it, wrap the result** | **one function in your repo** |
+
+```ts
+// app-owned base: every table through it is tenant-scoped by construction
+export const tenantEntity = (name, init) =>
+  entity(name, {
+    ...init,
+    columns: { ...init.columns, orgId: uuid().tenant(), createdAt: timestamp().defaultNow() },
+  });
+```
+
+| Rule | Fails when |
+|---|---|
+| registries accept the value structurally — they ask *what* built it, never *where* | a wrapped primitive drops out of the manifest |
+| no base classes, no lifecycle hooks, no plugin API — function composition is the extension point | an app must fork to encode its own convention |
+| **a wrapper must delete a decision, not rename one** | the wrapper adds a layer to learn and removes nothing to worry about |
+
+## 🧭 Mechanism vs convention — what a shared base may ship
+
+| Kind | Example | Ships in the base? |
+|---|---|---|
+| **Mechanism** | tenancy derived from the actor, integer money with its currency, HMAC verification, retry with backoff | **yes** — correct or incorrect whatever the business |
+| **Structural convention** | file naming, where a route lives, catalog layout, tier order | **yes, as build errors** — same for a bank and a blog; predictability is what an agent buys |
+| **Business convention** | what an org is, seats, plan tiers, what a domain audit row says | **never** — an app wrapper, in one file |
+
+**The test — independent reinventions:**
+
+| Teams hand-roll… | Verdict | Home |
+|---|---|---|
+| the **same** thing (four identical webhook verifiers) | missing mechanism | the base |
+| **different** things (four org models) | business convention | an app wrapper |
+
+**A shipped business convention is worse than a missing one** — the apps that agree gain a shortcut; the ones that disagree now have two ways to do one thing. Split at the seam when one capability is both: *that* an admin write is recorded is mechanism (append-only, no delete); *what the row says* is the app's.
+
+## 🔌 Declared but never wired — the dominant AI-written defect
+
+An agent builds the mechanism, exports it, tests it — and never calls it. One audit of an agent-built framework (2026-08) found **eight** such mechanisms in one sweep, each closed by adding a call site, not by building anything:
+
+| Mechanism | Silent symptom |
+|---|---|
+| transactional outbox | zero non-test callers — every enqueue published outside the caller's transaction |
+| scheduler leader + durable watermark | boot passed neither — every pod was leader |
+| shared cache tier | zero callers — twelve pods, twelve private caches, a bust cleared one |
+| socket authentication | actor hardcoded to `null` at upgrade — every channel guard checked nobody |
+| live-query re-authorization | called only by its own tests — a socket once accepted stayed authorized forever |
+| policy decision trace | built on every check, discarded by all four adapters — "which rule allowed this?" had no answer |
+| `concurrency: 1` on a job | declared, documented, in the manifest, enforced by nothing |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | in the shipped chart; no code read it |
+
+The config-key flavor: `jobs: { driver: 'redis' }` was accepted, read by nothing, and silently gave you Postgres — twelve such keys across four releases, each found by hand. Mechanize it → [guards & gotchas](../writing-for-agents/guards-and-gotchas.md).
+
+| Rule | Why |
+|---|---|
+| **prefer the design whose forgotten step is a loud refusal** | silence passes every gate |
+| reject an injected `configure()` hook when forgetting it does nothing | a boot that skips it gets wrong behavior with a green gate — read the ambient state directly instead |
+| a driver that cannot honor a declared guarantee refuses at startup | `concurrency: 1` on a driver without a lease is a boot error, not a hope |
+| a test for a mechanism includes its **production call site** | "called only by its own tests" is the defect |
+
 ## 🛡️ A guard is not an abstraction
 
 The most expensive habit an AI-first codebase falls into:
@@ -184,9 +262,12 @@ Restraint is half the skill. From the same audit, all of these were already corr
 - [ ] Every lint guard is either irreducible (crosses a boundary a type can't see) or **scheduled for deletion with the type that replaces it**
 - [ ] When a seam ships, the **bypass stops resolving in the same PR**
 - [ ] One deps builder per bounded context; assertion density is tracked and rising
+- [ ] The primitive kinds are a closed, test-pinned list; new capability is a factory over one
+- [ ] The shared base ships mechanism and structural convention only — no business convention
+- [ ] Every exported mechanism has a production call site; every config key has a reader
 
 ---
 
-Related: [shape now, capacity later](data-and-scale.md) · [SOLID / SRP](solid-srp.md) · [testing](testing.md) · [guards & gotchas](../writing-for-agents/guards-and-gotchas.md) · [shipping doctrine](../workflow/shipping-doctrine.md)
+Related: [shape now, capacity later](data-and-scale.md) · [build vs wrap](build-vs-wrap.md) · [monorepo tiers](monorepo.md) · [SOLID / SRP](solid-srp.md) · [testing](testing.md) · [guards & gotchas](../writing-for-agents/guards-and-gotchas.md) · [shipping doctrine](../workflow/shipping-doctrine.md)
 
 *Evidence dated 2026-09, from a ~2M-LOC production AI-first monorepo (~100% agent-written) audited by four read-only agents.*

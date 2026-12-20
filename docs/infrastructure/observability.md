@@ -35,6 +35,5 @@ Run this on a schedule or trigger it on new high-severity issues. The error moni
 ## Beyond errors
 - **Structured logs** (JSON) shipped to a sink; trace spans with a `request_id` per call.
 - **Metrics** (Prometheus/Grafana) for the cluster and per-app SLOs.
-- **Alerts** that escalate to a human (or the deploy agent) on SLO breach — quiet otherwise.
-
-Keep the signal-to-noise high: a flood of warnings trains everyone (and every agent) to ignore the channel.
+- **Emit standard text wire formats** — OTLP HTTP/JSON, Prometheus text exposition — over a vendor SDK where a plain endpoint will do; any collector reads them.
+- **Alerts** — tiered, tested with `promtool`, backtested, watched themselves → [alerting.md](alerting.md).

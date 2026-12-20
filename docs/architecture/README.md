@@ -15,6 +15,8 @@ How we structure code so it's fast to build, easy for an agent to navigate, and 
 | [resource-lifetimes.md](resource-lifetimes.md) | ♻️ RAII for services — `using` / `asyncDispose`, the creator releases on every exit, sweeper as backstop, bounded drain |
 | [memory-and-leaks.md](memory-and-leaks.md) | 🫗 Unit-of-work vs process lifetime, cgroup caps, OOMKill evidence, shallow health checks hide leaks |
 | [query-shape.md](query-shape.md) | 🔎 Query shape and N+1 — one query per page, not per row |
+| [errors-as-instructions.md](errors-as-instructions.md) | 🧭 **Errors as instructions** — stable code, concrete cause, runnable `fix`, retry that fails closed to `terminal`, one rendering everywhere, a gate that refuses a prose fix |
+| [build-vs-wrap.md](build-vs-wrap.md) | 🧩 **Build vs wrap** — own the integration layer, wrap the wire protocol with the dominant library; BUILD is an obligation; one port, one file, one ledger row per dependency |
 
 ## The one-paragraph version
 A product is a **monorepo** of `apps/*` (user-facing) and `packages/*` (shared domain + infra). Default runtime is **Bun + TypeScript**; reach for **Rust** on hot paths and **Swift/Kotlin** for native mobile. Every module has **one responsibility** (SRP), files stay **≤ 800 lines** (functions ≤ 120), errors are **custom types**, and everything is **type-safe** (TypeScript + Zod). Tests ship with every module — they're how the agent verifies itself.

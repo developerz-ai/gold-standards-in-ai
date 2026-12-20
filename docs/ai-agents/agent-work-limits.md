@@ -52,15 +52,37 @@ The agent that can read prod (read-only), query the DB, drive a browser, read th
 | The UI | headless browser MCP | test/staging creds; an AI-debug escape hatch for captcha |
 | Your product itself | your own admin/first-party MCP | scoped tokens, audited writes |
 | The codebase's structure | [CodeGraph](../developer-experience/codegraph.md) | read-only by nature |
-| Every external system | a `scripts/<domain>/<verb>.ts` wrapper | mutations require `--write` and print first |
+| Every external system | a `scripts/<domain>/<verb>.ts` wrapper | mutations plan first and act only on `--apply` → [ops-scripts](../infrastructure/ops-scripts.md) |
 
 Rules that keep "maximum access" and "no leaked credentials" true at the same time:
 
-- **Safety lives in the tool, not in withholding the tool.** Read-only roles, audited gateways, `--write`-gated scripts, reviewed PRs.
+- **Safety lives in the tool, not in withholding the tool.** Read-only roles, audited gateways, `--apply`-gated scripts, reviewed PRs.
 - **Credentials never reach the agent.** It sends a request + an identity token to a gateway; the gateway holds the secret → [tools-and-mcp](tools-and-mcp.md#audited-capability-access-the-gateway-pattern).
 - **No approval prompts.** Full permissions; irreversible prod writes are made safe by the tool (gateway, audit, backups), not by a human click → [../writing-for-agents/permissions.md](../writing-for-agents/permissions.md).
 - **A missing capability is a bug in your setup**, filed against the repo — not a thing to tell the agent to work around.
 - **Hidden capability is worse than missing capability**: a tool the agent can't discover reads as "impossible" and it invents a workaround. Keep everything *reachable by name or search* even when it's not listed → [context-budget](context-budget.md#-lazy-on-both-surfaces).
+
+## 🔭 Reading production
+
+Prod is reachable — through a read-only door, never a login. The door is the access; it is not a cap. As of 2026-12.
+
+| Rule | Fails when |
+|---|---|
+| Prod data only through an audited read-only gateway (MCP server or a script) behind SSO, per-person grant | an agent opens a console or `exec`s into a prod container "just to look" |
+| No direct DB login exists for the agent to fall back to | the gateway is down and the agent finds a side door |
+| The script's own guards: read-only role **and** `BEGIN TRANSACTION READ ONLY … ROLLBACK`, statement + lock timeouts | a role misgrant turns a read into a write |
+| The script refuses what can escape one read: `;`, comments, `COPY`, write verbs, sealed columns, `*` over a table | a second statement rides in behind the first |
+| A gateway read carries `--reason "<why>"` | the audit row says who, not why |
+| Ask for **counts and shapes** (`count(*)`, `count_over_time`, key names), never rows of customer data | phone numbers or account data land in a PR, an issue or a chat |
+| Read verbs never take `--apply`; a question that seems to need `--apply`, a superuser or a live patch is no longer a read | an investigation quietly becomes a change |
+| A prod data write takes its own audited write path (gateway write grant, migration, reviewed PR), never the read door | "fix it while I'm in there" |
+
+```bash
+bin/dev prod-sql "select status, count(*) from jobs where created_at > now() - interval '1 hour' group by 1" --json
+bin/dev gateway-sql "select status, count(*) from jobs group by 1" --reason "triage failed-job spike"
+```
+
+Gateway design → [tools-and-mcp](tools-and-mcp.md#audited-capability-access-the-gateway-pattern) · write-side preview and confirmation → [mcp-write-safety](mcp-write-safety.md) · the `--apply` rule → [ops-scripts](../infrastructure/ops-scripts.md).
 
 ## The pairing
 

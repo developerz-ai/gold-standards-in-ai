@@ -68,6 +68,8 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [resource-lifetimes.md](docs/architecture/resource-lifetimes.md) — ♻️ **RAII for services** — `using` / `asyncDispose`, the creator releases on every exit, a sweeper is the backstop, bounded drain
 - [memory-and-leaks.md](docs/architecture/memory-and-leaks.md) — 🫗 **memory & leaks** — unit-of-work vs process lifetime, cgroup caps, OOMKill evidence, shallow health checks hide leaks
 - [query-shape.md](docs/architecture/query-shape.md) — 🔎 **query shape & N+1** — one query per page, not per row
+- [errors-as-instructions.md](docs/architecture/errors-as-instructions.md) — 🧭 **errors are instructions** — stable code, cause, runnable `fix`, retry class; the gate refuses a prose fix
+- [build-vs-wrap.md](docs/architecture/build-vs-wrap.md) — 🧩 **build vs wrap** — own integration, wrap protocol; one port, one file, one ledger row per dependency
 
 ### 3. 🧰 Stack
 - [stack/README.md](docs/stack/README.md) — the index
@@ -106,6 +108,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [cheap-cicd.md](docs/developer-experience/cheap-cicd.md) — 💸 **cheap, fast CI** — billing minutes, the measured waste ranked, the third-push trap, change detection that fails closed, merge queues
 - [dependency-updates.md](docs/developer-experience/dependency-updates.md) — 📦 **two hands** — routine updates wait 14 days at the merge gate, a CVE fix ships now; unwatched ecosystems listed, never silent
 - [smart-builds.md](docs/developer-experience/smart-builds.md) — 🧠 **smart change detection & caching** — one detector, build-vs-roll content hashes, per-unit images, cache keys
+- [perf-regression-gates.md](docs/developer-experience/perf-regression-gates.md) — 📉 **perf gates on counts, not clocks** — instructions, allocations, round trips; budgets raised with `measured:` + `why:`
 
 ### 5. 🤖 AI agents
 - [ai-agents/README.md](docs/ai-agents/README.md) — the index
@@ -131,6 +134,9 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [sso-zitadel.md](docs/infrastructure/sso-zitadel.md) — 🔑 one SSO for many apps (Zitadel + GitHub)
 - [secrets.md](docs/infrastructure/secrets.md) — 🔐 sealed-secrets, Vaultwarden, `.env.example`
 - [observability.md](docs/infrastructure/observability.md) — 🚨 Sentry error monitoring as an agent work-queue
+- [alerting.md](docs/infrastructure/alerting.md) — 🔔 **alerts that fire, tested like code** — promtool tests, `absent()` companions, backtests, alerts about alerting
+- [deploy-contract.md](docs/infrastructure/deploy-contract.md) — 🚦 **deploy contract** — migrate first under every applier, schema handshake, skew window, rollback runs the older migrate
+- [ops-scripts.md](docs/infrastructure/ops-scripts.md) — 🛠️ **ops scripts** — `--apply` to act, re-runnable, dead-man switch before a lockout risk
 
 ### 7. 🎨 Frontend craft
 - [frontend-craft/README.md](docs/frontend-craft/README.md) — the index

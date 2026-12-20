@@ -57,6 +57,7 @@ export class InsufficientFundsError extends AppError {
 - `ErrorCode` is derived from the registry → a code can't exist without a status; a typo'd code, a removed code still thrown, or a non-status number fails the build.
 - TS clients import `ErrorCode` from the same package → `switch (err.code)` is exhaustive too ([monorepo](monorepo.md)). Native apps mirror it in their shared API package.
 - **Codes are a public promise.** Rename = breaking change. Add freely; never repurpose.
+- **The code is half the error.** `cause` with identifiers, a runnable `fix`, a `retry` class that fails closed to `terminal`, one rendering across HTTP/CLI/MCP, and the gate that refuses a prose fix → [errors-as-instructions.md](errors-as-instructions.md).
 
 ## 📦 One error body
 

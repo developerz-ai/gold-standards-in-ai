@@ -9,6 +9,9 @@ How we host, deploy, secure, and observe. Self-hosted on value hardware, GitOps 
 | [sso-zitadel.md](sso-zitadel.md) | 🔑 One SSO for many apps (Zitadel + GitHub) |
 | [secrets.md](secrets.md) | 🔐 Sealed-secrets · Vaultwarden · `.env.example` |
 | [observability.md](observability.md) | 🚨 Sentry error monitoring as an agent work-queue |
+| [alerting.md](alerting.md) | 🔔 **Alerting — rules that fire, tested like code** — `promtool` tests, `for` ≥ 2× the smoothing window, `absent()` companions, 14-day backtests, alerts about alerting, backup freshness |
+| [deploy-contract.md](deploy-contract.md) | 🚦 **Deploy contract** — migrate is its own role, first under every applier; a role over a schema behind its build waits unready then exits coded; a written skew window; rollback runs the older migrate |
+| [ops-scripts.md](ops-scripts.md) | 🛠️ **Ops scripts** — plan by default, act on `--apply`; re-runnable; a firewall/SSH change arms a timed revert only a fresh session disarms; fenced hosts refused |
 
 ## Choose the right size
 | Project size | Deploy |

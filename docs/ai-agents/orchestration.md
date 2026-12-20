@@ -61,6 +61,24 @@ The loop converges or spins on one thing: its exit condition. Write it before th
 
 The human step is **PR review** — the loop opens PRs, it does not sign off its own work. Kill the **whole process group**, never just the parent; a missed heartbeat = stall.
 
+## 🛡️ The model proposes; the harness asserts
+
+**A model may propose, classify, rank and choose. Only code asserts a fact the system acts on.** The test, per fact: *if the model lied or was wrong here, what would notice?* "A later step would fail" (it trusts prose too), "the prompt says not to" (a request), "it has always been right" (the setup) — none count. Nothing notices → the harness observes it.
+
+| Seam | Model's part | Harness asserts |
+|---|---|---|
+| Task state | reports progress | only the harness moves `status`; every hop a compare-and-set on the expected status + lease epoch, so a stale worker's write loses |
+| PR delivery | "I opened the PR" | a PR carrying this task's marker exists on the forge; none → the run's outcome is refused, not recorded |
+| Dependencies | "group A is done" | a dependency counts done only on an **observed merge**, never on a claim of done |
+| Exclusive answers | answers `blocked` | anything proposed alongside `blocked` (new groups, edits) is discarded — the exclusivity the prompt asked for is enforced |
+| Plan graph | emits the DAG | a cycle **throws**, deliberately not fail-safed: a graph that cannot be scheduled is not scheduled |
+| Admission | emits a confidence | thresholds applied by code; the model never admits its own work |
+| Partition | picks the fan-out | the harness enforces one path, one writer — and invents no fallback for a missing field: a fallback runs only on the untested path |
+
+Same shape everywhere: **let the model judge, enforce the invariant mechanically, refuse to default when the judgement is missing.** Tool-side enforcement (read-before-edit, schema-validated input) → [harness-techniques](harness-techniques.md#the-techniques-ranked) rows 8 and 17. A merge script that trusts `mergeable` as "reviewed" is the same bug → [maintainer-token-spend](maintainer-token-spend.md#-bursts-and-shared-keys).
+
+**A runtime AI fallback is a cost to promote away**, not a feature: each heal the model performs at runtime is a fix that belongs in static code → [failure-and-failover](../system-design/failure-and-failover.md#-what-an-agent-gets-wrong).
+
 ## ✂️ Strip the harness as models improve
 
 Every scaffold encodes "the model can't X alone": sprint decomposition, context resets between phases, a per-step evaluator, a file-manifest pre-pass. On every model change, **re-run the [evals](evals.md) with each scaffold removed** and delete the ones no longer load-bearing. A harness built for last year's model is a tax on this year's.
