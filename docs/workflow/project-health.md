@@ -15,7 +15,7 @@ One row per signal. The command is the only source; "healthy" is a predicate ove
 | `release-exists` | `gh release view "$t" --json tagName,isDraft,publishedAt` | `isDraft` false and `publishedAt` set. `release not found` on stderr is the unhealthy signal — read the message, not the exit code |
 | `<job>-fresh` (one per scheduled job) | `gh run list --workflow <job>.yml --event schedule --limit 1 --json status,conclusion,createdAt,url` | `success` **under 8 days** old — scheduled runs only: a manual run today hides a schedule that stopped. Empty or unparseable `createdAt` = no verdict. Older = unhealthy: the weekly schedule stopped. A stopped schedule files nothing, so without this row it is invisible |
 | `bot-prs-not-stuck` | `gh pr list --app dependabot --state open --limit 20 --json number,updatedAt,statusCheckRollup` | green checks at any age; failed checks until >7 days since `updatedAt`. Pending or mixed checks = no verdict. A full page (`--limit` rows back) = truncated: raise the limit, file nothing |
-| `stale-bot-branches` | `git ls-remote --heads origin '<bot-prefix>/*'` + `gh pr list --head <branch> --state all --json state` + `gh api repos/{owner}/{repo}/commits/<sha> --jq .commit.committer.date` | an **open** PR from the branch wins over its closed or merged history (a reused name is live); otherwise no bot branch whose latest PR merged or closed; none with no PR and a tip commit whose committer date is >7 days old. A date that cannot be read = no verdict |
+| `stale-bot-branches` | `git ls-remote --heads origin '<bot-prefix>/*'` + `gh pr list --head <branch> --state all --json state,headRepositoryOwner,headRepository` + `gh api repos/{owner}/{repo}/commits/<sha> --jq .commit.committer.date` | count only PRs whose head repository is the one that owns the branch (a fork's same-named branch says nothing); an **open** PR wins over closed or merged history (a reused name is live); otherwise no bot branch whose latest PR merged or closed; none with no PR and a tip commit whose committer date is >7 days old. A date that cannot be read = no verdict |
 | `alarms-answered` | `gh issue list --state open --label <alarm-label> --json number,updatedAt,url` | empty. `updatedAt` older than today = latched; today's = still re-firing |
 | `needs-a-person` (registry trust, signing keys) | the check run with a person's one-time code | no code in the env = **no verdict, never filed** — the ask names who runs it |
 
@@ -74,8 +74,9 @@ fresh() { # fresh <row-id> <workflow-file> — a weekly job: green within 8 days
   if [ -z "$created" ] || [ -z "$ts" ]; then row "$1" "cannot tell" "createdAt '$created' unreadable: $url"; return; fi
   age=$(( ($(date +%s) - ts) / 86400 ))
   # not finished (queued, waiting for approval, running) = no verdict, before any age check
-  if [ "$status" != completed ] || [ "$concl" = cancelled ]; then row "$1" "cannot tell" "$status/$concl: $url"
+  if [ "$status" != completed ]; then row "$1" "cannot tell" "$status: $url"
   elif [ "$age" -ge 8 ]; then row "$1" unhealthy "last run ${age}d ago — the schedule stopped: $url"
+  elif [ "$concl" = cancelled ]; then row "$1" "cannot tell" "cancelled: $url"
   elif [ "$concl" = success ]; then row "$1" healthy "$url"
   else row "$1" unhealthy "$concl: $url"; fi
 }

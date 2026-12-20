@@ -225,7 +225,11 @@ jobs:
               continue
             fi
             tag="$DIST_TAG"           # resuming an older version never moves latest backward
-            cur="$(npm view "$name" dist-tags.latest 2>/dev/null || true)"
+            # only a verified 404 means "no latest yet"; any other lookup error aborts
+            if ! cur="$(npm view "$name" dist-tags.latest 2>err.txt)"; then
+              grep -q E404 err.txt || { echo "::error::cannot read $name dist-tags"; cat err.txt; exit 1; }
+              cur=""
+            fi
             if [ "$tag" = latest ] && [ -n "$cur" ] && [ "$(printf '%s\n' "$cur" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
               tag=backport
             fi
