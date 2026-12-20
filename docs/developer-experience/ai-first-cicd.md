@@ -38,7 +38,7 @@ Real failure this prevents: a check that exists only in CI (`lint` was repo-wide
 ### Same commands, same toolchain: build with the oldest compiler CI uses
 **Rule: before pushing, build with the oldest compiler and standard library in the CI matrix.** A newer local toolchain accepts code the old one rejects, so "green locally" means nothing for that leg. Give every leg a local twin that uses the same image, compiler and stages (`bin/ci <leg>`, `bin/ci --list`).
 
-As of 2026-12, C++23 code built locally with a newer GCC broke on CI's GCC 14 / libstdc++ 14 leg (lol, a C++23 coding-agent CLI, one ~430-file PR):
+As of 2026-12, C++23 code built locally with a newer GCC broke on CI's GCC 14 / libstdc++ 14 leg (a C++23 coding-agent CLI, one ~430-file PR):
 
 | Broke on GCC 14 | Why | Fix |
 |---|---|---|
@@ -105,6 +105,28 @@ Cache everything else ([linting-ci](linting-ci.md#cicd-is-the-bottleneck--cache-
 
 Deciding what to **build and restart** is a separate, sharper problem than deciding what to **verify** — two content hashes per unit, not path filters → [smart-builds.md](smart-builds.md).
 
+### Split the gate, merge the verdict — and prove the partition
+**Rule: CI may split the gate across jobs only if one aggregate job proves every part ran exactly once.** Green across jobs must mean what local green means: every step, over the whole tree, passed.
+
+```bash
+bin/check --only typecheck --json                > parts/typecheck.json
+bin/check --only unit --shard 2/4 --json         > parts/unit-2.json
+bin/check merge parts/*.json --json              # the one required check
+```
+
+| Piece | Rule | Fails when broken |
+|---|---|---|
+| Each step runnable alone | `--only <step>[,<step>…] --json` pays nothing for the others; a red part reproduces locally with the same flags | a job can't be rerun on a laptop |
+| Shards | a **pure function of the sorted file list** and `n`: round-robin, or longest-first from a **committed** timings file (each file, heaviest first, to the lightest shard) | a per-run timings cache restored in one job and not another splits two ways |
+| Every step present | merge names a step no part ran | a deleted job leaves the gate green |
+| One commit | every part carries the tested commit SHA; merge refuses a part whose SHA is not the one being gated | a rerun on a newer commit, same file names, is merged as if it were one run |
+| Shards `1..n` exactly once, one `corpusHash` | merge names a missing shard, a duplicate, or two corpora | a shard is skipped and nothing notices |
+| Shard files **partition** the corpus | the union hashes to `corpusHash`; a file in two shards or none is named | two shards split by different rules |
+| Floors judged once, on the merge | test counts are **summed**, then the zero-tests floor; coverage is merged **by source location** (a line is covered if any shard covered it), then the floor; a shard with an empty slice is not red; shards that carry nothing merge to 0%, never to a skip | summing per-shard percentages or totals undercounts; an all-skipped step passes |
+| A skip is written down | config holds `skip: { <step>: "<reason>" }` and a `skipCeiling` per step (e.g. `live: 3` skipped tests) | a step silently drops out; services go missing and tests skip green |
+
+Split only when it pays: if the longest job is a coverage shard, a second runner for another step costs minutes and saves no wall clock → [cheap-cicd](cheap-cicd.md).
+
 ## 3. Gates that aren't tests
 
 An AI-first repo enforces things a unit test can't see. Each is a CI job, each fails loudly:
@@ -119,7 +141,21 @@ An AI-first repo enforces things a unit test can't see. Each is a CI job, each f
 | **Gate ratchet** | an agent loosening a rule, a `tsconfig` flag, or an allowlist to go green | diff vs merge base → [guards-and-gotchas](../writing-for-agents/guards-and-gotchas.md#-dont-weaken-the-gate--a-ratchet-not-a-rule) |
 | **Agent-surface scan** | hidden instructions in `CLAUDE.md` / `.claude/**` / skills / `.mcp.json` | → [guards-and-gotchas](../writing-for-agents/guards-and-gotchas.md#-repo-poisoning-guard--the-agent-read-surface-is-code) |
 | **Workflow security** | a PR turning CI into a credential leak | static check on `.github/workflows/*.yml` — below |
+| **Perf counts** | a hot path quietly doing more work | instructions, allocations, commands per op — counts gate, wall-clock trends → [perf-regression-gates](perf-regression-gates.md) |
 | **Agent evals** | a "cheap" prompt change breaking tool routing | **not** in the default gate — see below |
+
+### Checks that judge the outside world run on a schedule
+**Rule: a check whose verdict changes without a diff — new advisories (`npm audit`), a new linter release with new rules — is never a PR gate.** On a PR it reds a change that touched nothing, and the agent "fixes" the wrong diff.
+
+| Rule | Why |
+|---|---|
+| Weekly cron + `workflow_dispatch`, `permissions: {}` at the top, `issues: write` on the job | read-only except the report |
+| **Pin the tool version** in the workflow env (`ZIZMOR_VERSION: '1.31.1'`) | a new release's new rules become a deliberate bump |
+| Run every tool to completion, then report | one finding never hides another |
+| Report to **one** tracking issue, found by exact title: open or comment when red, **close** when clean | no issue per run; the issue state is the status |
+| Still runnable locally (`npm run lint:all`) | an author can check before the cron does |
+
+A known-bad advisory on a dependency you ship is a fix now, not a wait for the cron → [dependency-updates](dependency-updates.md#-the-fast-lane--the-second-hand-measured).
 
 ### Evals are a pre-merge gate, never a blocking CI job
 Agent-behavior tests (does the model still pick the right tool? still load the right skill?) call **live models**: they cost money and they're stochastic. Keep them out of `bun test` globs and out of CI; run them deliberately before merging a change to prompts, tools, or skills, and paste the pass rates into the PR. A flaky paid job in the default gate gets muted within a week — and a muted gate is worse than none. One exception: a scheduled trend-line run on `main` that can never block a merge is fine; its recurring spend is an operator's call → [evals](../ai-agents/evals.md).
@@ -182,7 +218,7 @@ gh run view "$RUN" --json jobs --jq '.jobs[] | select(.conclusion == "failure" o
   | {id: .databaseId, name, conclusion, failed_step: ([.steps[] | select(.conclusion == "failure") | .name][0])}'
 ```
 
-A full implementation: lol's `bin/ci-failures`.
+A full implementation: one C++ CLI's `bin/ci-failures`.
 
 - **Never poll CI in a loop.** One blocking wait (`gh run watch "$run" --exit-status`, or a repo `bin/pr-wait <pr>` on the event stream), then one `bin/ci-failures` → [the hook that refuses wait loops](../writing-for-agents/permissions.md).
 
@@ -192,6 +228,7 @@ GitOps handoff: CI builds and pushes images, the cluster pulls them. **CI holds 
 
 - **Migrations self-deploy** (a pre-sync job). Treat that as a design constraint, not a convenience: a migration merges ⇒ it runs, everywhere, once, forever → [data-and-scale](../architecture/data-and-scale.md#-migrations-vs-backfills) · lock-safe DDL + drop-after-rollout → [ordering](../architecture/data-and-scale.md#-lock-safe-ddl--deploy-ordering).
 - **Data rewrites run themselves too** if you wire a post-sync backfill job — so write one as if it executes the moment it merges, because it does.
+- **Release reads the whole CI run, never re-runs a piece of it.** Gate the publish on the tagged commit's CI run concluding `success` — every gate part, app, coverage bar and image build. Real failures: a release workflow that re-ran the gate itself, without the test services, executed 10 of 342 live tests and passed; one that read only the `verify` job published a tag whose app gate was red.
 - **Content-hash the build**: rebuild only units whose inputs changed; roll the rest.
 - **Verify the roll, don't assume it.** Confirm the deployed build id from a live probe (`/version`, a build-sha meta tag, pod image digest) — *never* by grepping the bundle for a string; code-splitting will lie to you.
 - **Env vars are a contract**: a new runtime variable ships with its `.env.example` entry and an explicit line in the PR description for whoever mirrors it into the cluster. A ConfigMap change usually needs a rollout restart to take effect — say that in the runbook.

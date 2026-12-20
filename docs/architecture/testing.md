@@ -47,6 +47,26 @@ await pg.stop(); await redis.stop();
 ```
 For Rust: integration tests boot the service against a real Postgres CI service container and issue real requests.
 
+## 🐘 Long-lived test services — in RAM, beside dev
+
+**Rule: one compose file holds the test datastores; the laptop and CI bring it up with the same two lines.** The compose block and the measured settings (tmpfs, durability off, `--wait`, `jit`/`autovacuum` off) → [toolbox: testing & verification](../system-design/toolbox.md#-testing--verification). As of 2026-12, `jit=off` and `autovacuum=off` measured **no** wall-clock change on serial live suites; they stay for what they remove (JIT compile on a 1 ms query, an autoanalyze racing a suite's own `analyze`).
+
+| Rule | Breaks when skipped |
+|---|---|
+| Own compose project name (`name: <app>-test`) | Compose reconciles by project name — `up` on the test file recreates the dev stack's containers |
+| Host ports off the defaults (`15432`, `16379`), bound `127.0.0.1` only; container side stays default | the test stack can't start while dev holds `5432`; the creds in the file face the network |
+| Silent: server log levels at `fatal`, log driver `none` | the daemon keeps a JSON log of every failing statement a negative test runs; debug a dead server with `up <service>` attached |
+| No `TEST_*_URL` set → the live suite **skips**, never fails | a laptop with no Docker reads the gate as red |
+| Every `CREATE DATABASE` a test runs is named by **one helper** carrying pid + time + random; a guard refuses a literal name | fixed names (`x_jobs_probe`): two runs on one server, the first `afterAll` drops the DB under the other's running tests. Pid alone collides — two containers run pid 1 |
+
+```ts
+// <prefix>_<pid>_<seconds base36>_<8 hex> — the second lets a sweeper spare a DB created a moment ago
+export const probeDatabaseName = (prefix: string): string =>
+  `${prefix}_${process.pid}_${Math.floor(Date.now() / 1000).toString(36)}_${crypto.randomUUID().replace(/-/g, "").slice(0, 8)}`.slice(-63);
+```
+
+As of 2026-12, one framework had eleven live suites on fixed DB names; CI ran them in one job and never saw the race.
+
 ## ⏱️ Never `sleep()` in a test — inject the timer
 
 A real wait tests the host's scheduler, not your code. Under load — a coverage run, a CI box with N suites on it — timers coalesce, so a `sleep(3 × interval)` observes 2 beats and the suite goes red for nothing. Then someone "fixes" it with `toBeGreaterThanOrEqual` and the assertion stops meaning anything.
@@ -73,7 +93,7 @@ If a test needs `sleep`, the code under test is missing a seam. Fix the seam, no
 
 ## 🧵 Concurrency tests — gate the background, never time it
 
-**Rule: the test decides when background work ends, when a call is parked, and when a cancel lands.** A fixed sleep ("the background command ends later") ends inside the wrong step once a sanitizer or a loaded CI box stretches the timeline. As of 2026-12, the flaky tests of one large C++ PR (lol, a C++23 coding-agent CLI) had this shape: green alone, red on a sanitizer leg in CI.
+**Rule: the test decides when background work ends, when a call is parked, and when a cancel lands.** A fixed sleep ("the background command ends later") ends inside the wrong step once a sanitizer or a loaded CI box stretches the timeline. As of 2026-12, the flaky tests of one large C++ PR (a C++23 coding-agent CLI) had this shape: green alone, red on a sanitizer leg in CI.
 
 | Need | Don't | Do |
 |---|---|---|
@@ -124,7 +144,37 @@ Rules that make faking cheap:
 - **Fakes, not mocks.** A small real implementation (an in-memory store, a scripted HTTP responder) beats a pile of `expect(spy).toHaveBeenCalledWith(...)` assertions that pin call shapes instead of behavior.
 - **One fake per external system, shared across the suite** — in `test/fakes/`, typed by the same interface production implements, so a signature change breaks the fake at compile time.
 - **Record real payloads once**, then replay them from a fixture. Fakes drift; a fixture captured from the real API and a periodic contract test against the live sandbox keep them honest.
+- **A recorded fixture is a fragment** — only the sub-tree the parser reads (one table, one form), synthetic values, cut from a failed run's debug dump. A whole page is slow to load and turns an upstream change into a noisy diff → [fixtures from real failures](../system-design/reconciliation-and-ingestion.md#-fixtures-from-real-failures).
 - **Never let a test hit the network by default.** Fail loudly if it tries — an accidentally-live test is flaky, slow, and occasionally expensive.
+
+## 🤝 Conformance suites — the fake passes the real thing's suite
+
+**Rule: an interface with more than one implementation ships one contract suite, and every implementation runs it** — the in-memory fake, the real database, a third-party driver. A fake that skips the suite drifts: green unit tests, red production.
+
+```ts
+// one suite, a factory per implementation
+export function storageConformance(name: string, make: () => Promise<Storage>) {
+  describe(`${name} conforms`, () => {
+    it("a patch key present as undefined is absent; only null clears", async () => { /* … */ });
+    it("a duplicate unique key fails with the same error code", async () => { /* … */ });
+  });
+}
+storageConformance("memory", async () => memoryStorage());
+storageConformance("postgres", async () => pgStorage(await testDb()));
+```
+
+| Rule | Why |
+|---|---|
+| Assert error **codes**, not messages | every driver phrases it differently |
+| Where two implementations genuinely cannot agree, pin the **divergence** with its reason | a silent skip lets one move alone; the pin fails when they converge |
+| A new driver (yours or a plugin's) imports the same suite | the contract is the spec, not the first implementation |
+
+## 🧷 Invariants and crashes
+
+| Test | Rule | Where |
+|---|---|---|
+| Property | assert an invariant over generated inputs — conservation, merges never widen a limit, round-trip; **commit the failing seed** as a regression case | [conservation laws](../system-design/money-and-ledgers.md#-conservation-laws-as-property-tests) · [testing the contract](../system-design/deterministic-simulation.md#-testing-the-contract) |
+| Crash | a durable job is killed at every step boundary, then with the write's answer lost; effect counts match the clean run | [kill at every boundary](../system-design/outbox-and-delivery.md#-prove-it-kill-at-every-boundary) |
 
 ## 🔥 Use every core
 
@@ -195,6 +245,28 @@ Convert the task to a failing test first:
 This is the engine behind [goal-driven execution](../writing-for-agents/behavioral-rules.md) — the agent loops edit→run→check until green.
 
 Reviewing the tests themselves (untested error paths, assertions that only check "doesn't throw", mocks of the thing under test) → test-quality lens in [../writing-for-agents/reviewer-agents.md](../writing-for-agents/reviewer-agents.md#-specialist-lenses-run-them-in-parallel).
+
+## 🤥 Tests that lie — gate the shapes, not the reviewer
+
+**Rule: a defect class found twice in tests gets a script in the gate**, not a review note. Each row below was measured in one agent-built framework, as of 2026-12.
+
+| Lie | Gate | Measured |
+|---|---|---|
+| Order asserted with `indexOf`/`findIndex`, presence never asserted: `-1` is less than every index, so `a.indexOf(x) < b` passes when `x` is missing | refuse it unless the same test proves the needle present (`toContain(x)` on the same haystack, `>= 0`, `not.toBe(-1)`). At risk: the **left** operand of `<`, the **right** of `>` | deleting the emitted statement left the test green; a sweep found 6 tests that could not fail |
+| A diff drops test titles while its directory's source didn't change | per directory, base titles minus head titles (a multiset); a loss beside no source change is red; a rename declares itself with `// was: "<old title>"` | a suite split silently deleted 19 cases |
+| One file sets the CI shard's wall time | per-file times from a CI run, committed; a file over the budget (20 s) carries `// slow: <reason>` in its header; a reason on a file now under half the budget is **stale** and fails | slowest files 21–41 s inside 238–415 s shards |
+| Flakes hide behind order | a weekly shuffled run (`--randomize --seed=N`), seed recorded, one issue per failing test with the rerun command — **never a merge gate** | a red round is a lead, not a block |
+| A "known gaps" list that rots | every open row links a test pinning **today's** behaviour (`[pin](…/x.test.ts#<test title>)`), so closing the gap fails the pin and sends its author back to the row; an untestable row writes `pin: none` + why | 15 of 25 rows checked were false |
+
+```ts
+// lies: green when "drop" was never emitted
+expect(sql.indexOf("drop constraint")).toBeLessThan(sql.indexOf("alter table"));
+// tells the truth
+expect(sql).toContain("drop constraint");
+expect(sql.indexOf("drop constraint")).toBeLessThan(sql.indexOf("alter table"));
+```
+
+Guard mechanics (allowlists that only shrink, a scan that proves it read a file) → [guards-and-gotchas](../writing-for-agents/guards-and-gotchas.md#-dont-weaken-the-gate--a-ratchet-not-a-rule).
 
 ## Coverage as a gate (optional)
 Where it matters, block merges under a threshold (e.g. line + branch ≥ 90%). Keep it honest — coverage is a floor, not a goal.

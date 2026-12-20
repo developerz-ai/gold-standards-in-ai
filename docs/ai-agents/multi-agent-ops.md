@@ -187,6 +187,19 @@ In an agent team the memory tail usually comes from **N agents each running a he
 | **One full gate, by the lead** | once, before the PR |
 | **Team width bounded by memory** | seats × the measured session size fits the half of RAM the ledger does not admit |
 
+### One compiler per checkout
+
+**Many agents in one checkout share its build state; serialize the writer, scope the hook, let CI give the verdict.** As of 2026-12, from one agent-built TypeScript monorepo.
+
+| Rule | Fails when skipped |
+|---|---|
+| **The typecheck takes a per-checkout lock *and* a ledger slot** (`box-run`): `tsc -b` under a `flock` on a file inside the checkout | two `tsc -b` runs write the same `.tsbuildinfo` and output dirs, and report errors that belong to neither |
+| **Pre-push typecheck scoped to the push**: the projects owning the pushed files + every project that depends on them | a whole-repo typecheck on every push stalled every agent pushing on one box |
+| **Root config in the push → full run**; a push the hook cannot name files for → full run; prose, CI and agent config only → none | a `tsconfig`, `package.json` or lockfile change reaches every project; a scoped run would pass it |
+| **Translate the opaque error into the fix**: TS6305 (a referenced project's build info names a declaration that is gone) → "rebuild project X" | `tsc -b` blames every importing file, and an agent edits the wrong ones |
+| **CI's full typecheck stays the verdict** | a scoped hook is an early read; a change that breaks a project outside the scope is CI's to catch |
+| **Test datastores per run isolated**: own compose project name + non-default loopback ports, shifted by an offset when another checkout holds them; the gate refuses to run without its override or on an occupied port | two agents' suites reconcile one stack, or connect to another run's database and pass on its data → [testing: long-lived test services](../architecture/testing.md) |
+
 ## ⚙️ CPU: cap locally, every core in CI
 
 **A dev box is shared; a CI runner runs nothing else.** Cap native tools too, or the cap stops at your test runner. `dev-jobs` is the CPU side of the formula above. It sees only the cgroups it can read: inside a private cgroup namespace an ancestor's quota is invisible, so pass an explicit CPU budget there instead of trusting the probe.

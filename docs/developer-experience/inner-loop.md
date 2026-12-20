@@ -55,6 +55,31 @@ bun test apps/api/test/unit/foo.test.ts
 
 Concurrency 1 per agent; the repo-wide gate belongs to the coordinator, once, at the end.
 
+## ✅ Preflight — one command before "done"
+
+**Rule: a worker runs one command before it reports done, and reports its verdict.** It asks, for the worker's own diff, the questions CI's slow shards would ask later. Real gap it closes: a worker dropped one package's coverage to 94.44%, and it surfaced only in CI's per-package coverage shard.
+
+```bash
+bun run preflight apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts --json
+```
+
+| Step | Scope | Runs |
+|---|---|---|
+| Path-scoped guards (formatter, custom lint guards) | the worker's paths | in parallel, a few at once |
+| Coverage | each **unit** (package) the diff touched | one at a time, after the cheap ones |
+| One structural test (module graph, routing table) | only when a source file **moved** | once |
+| Vanished tests | a test case gone from a directory whose code did not change | always |
+
+| Rule | Fails when |
+|---|---|
+| Paths narrow the diff to what they prefix — the worker names its own file set | a teammate's half-written unit is run and counted against this worker |
+| Findings outside the worker's paths are **printed beside** the verdict, never decide it | a worker "fixes" another writer's file in a shared checkout |
+| Needs a base ref (`origin/main`); **refuses** without one, with a named code | a missing base diffs nothing and passes |
+| `--json` — one document, one line per step on stderr | the coordinator greps prose |
+| Plan is a pure function of the diff (`preflight-plan.ts`), runner separate | the step list can't be unit-tested |
+
+Preflight is not the full gate: it skips integration, whole-tree guards and the untouched units — N workers each scanning the whole tree at once is the [contention above](#-scoped--safe-when-agents-share-the-checkout). The coordinator still runs `bin/check` once at the end → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
+
 ## Make a single test cheap
 
 The agent runs one test file more often than any other command. If that path is awkward, everything downstream is slower.

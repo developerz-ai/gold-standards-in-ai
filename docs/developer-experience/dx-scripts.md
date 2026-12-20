@@ -41,6 +41,38 @@ bun --filter @product/db db:migrate
 ok "Setup complete. Next: bin/dev"
 ```
 
+## 🔌 Ports on a shared box — resolve once, persist to `.env`
+**Rule: `bin/setup` picks a free host port once and writes it to `.env`; compose, `bin/dev`, the tests and the gate all read that one value.** On a dev box running several stacks, the default port (`5434`) is often held by someone else's database. Probing in each consumer lets them disagree: compose publishes one port, the tests connect to the default, and the gate passes or fails against a foreign database.
+
+| Rule | Fails when |
+|---|---|
+| Our own running service keeps its published port (`docker compose port <svc> 5432`, or match compose's project + service labels) | setup "moves" a port our stack already holds |
+| Probe by **binding** the wildcard address Docker publishes (`0.0.0.0` and `::`), not a loopback connect alone | a listener on another interface is missed, `compose up` fails |
+| Occupied → scan upward; an unexpected probe error **aborts**, never counts as free | a permission error picks a port that later fails |
+| Validate the number (1–65535, no leading zero) before writing it | a hand-edited `.env` value poisons every consumer |
+| Write `.env` **atomically**: read it whole, write a temp file with the same mode, `mv`; refuse a symlinked `.env` | a failed read truncates the file |
+| Every consumer loads `.env` — compose's `${TARGET_DB_PORT}`, `bin/dev`, the test fixtures, the gate | one consumer still hardcodes the default |
+| Never stop or reconfigure the foreign listener | setup kills another stack's database |
+| Regression tests: port occupied, port free, every consumer resolves the same value | the next refactor reintroduces the split |
+
+```bash
+# bin/lib/port.sh — sourced by bin/setup and bin/dev
+reserve_ports() {
+  local port="${TARGET_DB_PORT:-5434}"
+  if our_service_running target-db; then
+    port="$(published_port target-db 5432)" || return 1
+  else
+    port_probe "$port"; case $? in           # 0 free · 1 occupied · anything else: probe failed
+      0) ;;
+      1) port="$(find_free_port "$((port + 1))")" || return 1 ;;
+      *) echo "port probe failed: $port" >&2; return 1 ;;   # abort before .env is written
+    esac
+  fi
+  write_env_atomic TARGET_DB_PORT "$port" || return 1
+  export TARGET_DB_PORT="$port"
+}
+```
+
 ## `bin/dev` — boot what you're working on
 ```bash
 #!/usr/bin/env bash

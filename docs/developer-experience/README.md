@@ -13,6 +13,7 @@
 | [dependency-updates.md](dependency-updates.md) | 📦 Two hands — routine updates wait 14 days, a CVE fix ships now |
 | [cheap-cicd.md](cheap-cicd.md) | 💸 Where the CI minutes go — billing minutes, measured waste, concurrency and change detection that fail closed |
 | [smart-builds.md](smart-builds.md) | 🧠 Detect what changed, cache what didn't, restart only what executes it |
+| [perf-regression-gates.md](perf-regression-gates.md) | 📉 **Perf regression gates** — gate on instruction, allocation and command counts, wall-clock as a trend; a byte budget is a measurement raised with `measured:` + `why:` in the same diff |
 
 ## The DX bar
 A fresh clone is productive in **minutes**, not hours:
