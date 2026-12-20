@@ -102,14 +102,19 @@ const MIGRATE_LOCK = 4919202607n;
 const conn = await connect(
   `${DATABASE_URL}?connect_timeout=10&tcp_user_timeout=10000&options=-c%20statement_timeout%3D5s`,
 );
+// A peer that ACKs at TCP level but never answers SQL defeats every timeout above:
+// a client-side backstop destroys the socket, so the pending await rejects.
+const backstop = setTimeout(() => conn.destroy(), 70_000);
 try {
   const deadline = Date.now() + 60_000;
   while (!(await conn.one`select pg_try_advisory_lock(${MIGRATE_LOCK}) as ok`).ok) {
     if (Date.now() > deadline) throw new DeployError("MIGRATE_CONCURRENT"); // fail the deploy
     await sleep(500);
   }
+  clearTimeout(backstop); // the backstop bounds acquisition only — never the migration itself
   await migrate(conn);  // a long step raises its own bound: SET LOCAL statement_timeout
 } finally {
+  clearTimeout(backstop);
   await conn.close();   // ending the session releases the lock — on success and on every failure
 }
 ```

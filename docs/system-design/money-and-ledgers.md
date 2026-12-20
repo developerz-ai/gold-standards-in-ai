@@ -85,9 +85,10 @@ export async function transfer(db: Db, t: Transfer): Promise<{ txId: string }> {
   if (t.amount <= 0n || t.from === t.to) throw new Refusal("INVALID_TRANSFER");
   return db.transaction(async (tx) => {
     const claim = await tx.query(
-      `INSERT INTO ledger_tx (tenant_id, idempotency_key) VALUES ($1, $2)
-       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id`, [t.tenant, t.key]);
-    if (claim.rowCount === 0) return recordedResult(tx, t.tenant, t.key); // replay: no balance touched
+      `INSERT INTO ledger_tx (tenant_id, idempotency_key, request_hash) VALUES ($1, $2, $3)
+       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id`, [t.tenant, t.key, hashOf(t)]);
+    // replay: no balance touched; same key + different from/to/amount/currency → Refusal("IDEMPOTENCY_KEY_REUSED")
+    if (claim.rowCount === 0) return recordedResult(tx, t.tenant, t.key, hashOf(t));
     const txId = claim.rows[0].id;
 
     const accounts = await tx.query(
@@ -98,10 +99,10 @@ export async function transfer(db: Db, t: Transfer): Promise<{ txId: string }> {
     const source = accounts.rows.find((r) => r.id === t.from)!;
     if (source.balance_minor < t.amount) throw new Refusal("INSUFFICIENT_FUNDS");
 
-    await tx.query("UPDATE account SET balance_minor = balance_minor - $1 WHERE id = $2", [t.amount, t.from]);
-    await tx.query("UPDATE account SET balance_minor = balance_minor + $1 WHERE id = $2", [t.amount, t.to]);
+    await tx.query("UPDATE account SET balance_minor = balance_minor - $1::bigint WHERE id = $2", [t.amount, t.from]);
+    await tx.query("UPDATE account SET balance_minor = balance_minor + $1::bigint WHERE id = $2", [t.amount, t.to]);
     await tx.query(
-      `INSERT INTO ledger_entry (tx_id, account_id, currency, minor) VALUES ($1, $2, $4, -$5), ($1, $3, $4, $5)`,
+      `INSERT INTO ledger_entry (tx_id, account_id, currency, minor) VALUES ($1, $2, $4, -($5::bigint)), ($1, $3, $4, $5::bigint)`,
       [txId, t.from, t.to, t.currency, t.amount]);
     return { txId };
   });
@@ -112,6 +113,8 @@ export async function transfer(db: Db, t: Transfer): Promise<{ txId: string }> {
 |---|---|
 | `amount > 0` and `from ≠ to`, before the transaction | a negative amount passes the funds check and moves money backwards out of the other account |
 | Idempotency key claimed with `ON CONFLICT … DO NOTHING`; a replay returns the recorded result | a plain `INSERT` raises a unique violation on replay — or, without the key, the move runs twice |
+| The claim stores a hash of the request; a replay with a different hash is refused | a 20-unit transfer reusing a 10-unit transfer's key gets the old success back and moves nothing |
+| Amounts bound as `$n::bigint` (or `numeric`) | an untyped `-$5` resolves to `double precision` and books a rounded entry beyond 2^53 |
 | `tenant_id` and `currency` on the **locking** read; exactly two rows or refuse | an out-of-scope account is locked (blocking another tenant) or matched by id alone; the debit commits without its credit |
 | One `SELECT … ORDER BY id FOR UPDATE` | A→B and B→A at once deadlock |
 | Refusals throw, so the claim rolls back with everything else | a refused request's key is burned and the corrected retry is reported as a replay |

@@ -127,7 +127,7 @@ Fire-and-forget pub/sub (core NATS `publish`, Redis pub/sub, UDP) cannot tell "n
 | Side-by-side producers never chain | one per app process — a new one says nothing about the others; a hole inside any one sequence is a gap |
 | Repair = fresh snapshot | tell the subscriber "re-read", never replay a log the bus never kept |
 | Fields optional on the wire | a node reading an older producer detects nothing, rather than reporting false gaps |
-| Silence past a timeout = gap | a gap shows only when a later number arrives, so a lost last message stays hidden while the producer is quiet — or dead. Idle producers beat `(producer, last_seq)`; the **subscriber** re-snapshots when it hears nothing from a producer for T. The subscriber's timer is the bound, not the producer's beat |
+| Silence past a timeout = gap | a gap shows only when a later number arrives, so a lost last message stays hidden while the producer is quiet — or dead. Idle producers beat `(producer, last_seq)`; a beat whose `last_seq` is **ahead of the last applied** seq = gap → re-snapshot. The **subscriber** also re-snapshots when it hears nothing from a producer for T — the fallback when the producer is dead |
 
 **Detection, not delivery.** The sequence makes a loss visible — or once the subscriber's silence timeout fires; it does not make the bus reliable. Need delivery → a durable stream or the outbox → [outbox-and-delivery.md](outbox-and-delivery.md). Live fan-out mechanics → [realtime-fanout.md](realtime-fanout.md).
 

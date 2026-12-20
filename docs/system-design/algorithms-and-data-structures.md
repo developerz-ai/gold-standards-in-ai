@@ -146,7 +146,7 @@ Try in order; stop at the first step that returns `k` rows (or every row the ten
 | Step | Read |
 |---|---|
 | 1. Bounded iterative scan (pgvector ≥ 0.8) | `set local hnsw.iterative_scan = relaxed_order` — scans on until `k` rows pass, capped by `hnsw.max_scan_tuples` (default 20 000); `relaxed_order` → re-sort the page by distance |
-| 1′. Older pgvector | compute `ef = clamp(ceil(k / s × 2), 40, 1000)` **in the app** (`s` = tenant rows ÷ table rows, cached count), then `select set_config('hnsw.ef_search', $1, true)` — `SET` takes a literal, never an expression |
+| 1′. Older pgvector | compute `ef = clamp(ceil(k / s × 2), 40, 1000)` **in the app** (`s` = tenant rows ÷ table rows, cached count), then `select set_config('hnsw.ef_search', $1, true)` **in the same explicit transaction as the vector query** — `SET` takes a literal, never an expression; `true` = transaction-local, so under autocommit it resets before the next statement |
 | 2. Exact filtered search | only when the tenant's **absolute** row count is small (≤ ~the scan budget, e.g. 20 000) — cost is its row count, not its share |
 | 3. Still short, tenant large | partial hnsw index or partition for that tenant — never an exact scan over a million rows per query |
 
