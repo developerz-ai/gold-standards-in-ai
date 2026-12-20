@@ -61,7 +61,7 @@ server:
   4. cursor null          → snapshot
      cursor in ring       → patch from ring          (0 DB; cursor bound to this window)
      cursor out of ring   → snapshot at current pos  (1 bounded query, shared)
-  5. per-subscriber policy pass over the shared rows
+  5. per-subscriber policy pass over the shared rows   (leak guard, not the filter)
 ```
 
 - **Never replay history.** Outside the ring the answer is a fresh snapshot at a current position. Reconnect cost is O(limit), never O(downtime).
@@ -83,6 +83,7 @@ function fill(entry: QueryEntry): Promise<Window> {
 |---|---|
 | The in-flight read is the dedupe key | 5,000 reconnects onto one popular window = 1 query, not 5,000 |
 | The read runs in the window's tenant context; each subscriber's policy filters the shared rows | the shared read is pre-policy — one read, then one policy pass per subscriber, never one read per subscriber |
+| **Visibility before `limit`.** Share a limited window only among subscribers who see the same rows; put the visibility predicate in the window key and the read's `WHERE` | `limit: 1`, row 1 hidden, row 2 visible: filtering the shared page returns 0 rows, not row 2 |
 | Clear the slot in `finally`, and only if it is still yours | a read that never settles pins the slot for the life of the process |
 | Bound the read (`limit`, index-backed) and give it a deadline | a shared read that hangs hangs every waiter |
 
@@ -143,6 +144,7 @@ async function subscribe(socket: Socket, sid: string, input: unknown) {
 | JSON-encode the pair, never `a + ":" + b` | an org id is app data; a value that can spell a separator can spell someone else's key |
 | same window key scopes the snapshot, the ring and the cursor; a cursor naming another window (same browser, other org) or with a bad signature is a **cold start** — snapshot, never a ring replay | resume must never replay another tenant's ring; a cursor is client data |
 | a row policy still runs per subscriber | the tenant scope is the wall; the policy is not the only thing between tenants |
+| a row-level policy that narrows a limited query belongs in the key (role, owner) | post-filtering a shared `limit` page under-fills it — see the fill section above |
 | ≥64 bits | 32-bit FNV-1a is ~4×10⁹ values — a collision is found **offline in seconds**; a colliding input passes `authorize` on its own args, then is served **another user's rows** |
 | server derives it from `(name, input, actor)` | a client must never choose its own fan-out key |
 | canonical JSON: keys sorted at every depth, `undefined`-valued keys dropped, typed tokens for dates/bigints/bytes | two spellings of one input must hash equal; two copies of the hasher already disagreed on `undefined` |
@@ -219,6 +221,7 @@ Recovery is bounded by **admission**, not the matcher — size the bucket, not t
 | Replay the WAL / event log from the client's position | one bounded snapshot at a current position |
 | A snapshot query per reconnecting client | one shared in-flight read per (window, node) |
 | Sharing key = `name + input` | `[hash(name, input), tenant]` — tenant from the actor, same key for snapshot, ring, cursor |
+| `limit` on the shared read, row policy filtered after | visibility in the read's `WHERE` and key; post-filter is only a leak guard |
 | `if (subs < max) await add()` | synchronous reservation counting in-flight claims |
 | One ordering lane per socket | lane per subscription / query; empty map when idle |
 | 32-bit hash as the subscription-sharing key | ≥64-bit SHA-256 prefix over canonical JSON, server-derived |

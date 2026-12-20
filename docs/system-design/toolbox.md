@@ -74,7 +74,8 @@ services:
         -c jit=off -c autovacuum=off -c max_connections=400
     ports: ["127.0.0.1:15432:5432"]
     logging: { driver: none }
-    healthcheck: { test: ["CMD", "pg_isready", "-U", "test", "-d", "test"], interval: 1s, retries: 30 }
+    # TCP, not the socket: the entrypoint's temporary init server listens on the socket only
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "test", "-d", "test"], interval: 1s, retries: 30 }
 ```
 
 | Setting | Why, measured |

@@ -80,35 +80,41 @@ Name each piece of state, then its tier. Authority is one tier; the others are c
 Get this wrong in a game economy and the result is item/currency duplication ("dupes") — historically the top killer of online-game servers. Same bug in a payments app: double payout.
 
 ```ts
-// One move, one transaction, one key. A replay hits the unique key and returns the first result.
-await db.transaction(async (tx) => {
-  await tx.query(
-    "INSERT INTO ledger_tx (id, idempotency_key, tenant_id) VALUES ($1, $2, $3)", [txId, key, tenant]);
-  // Lock both accounts in a fixed order (by id) so two opposite transfers cannot deadlock.
-  for (const id of [from, to].sort()) {
-    await tx.query("SELECT 1 FROM account WHERE id = $1 FOR UPDATE", [id]);
-  }
-  const debit = await tx.query(
-    `UPDATE account SET balance_minor = balance_minor - $1
-      WHERE id = $2 AND tenant_id = $3 AND currency = $4 AND balance_minor >= $1`,
-    [amount, from, tenant, currency]);
-  if (debit.rowCount !== 1) throw new Refusal("INSUFFICIENT_FUNDS_OR_WRONG_ACCOUNT"); // rolls back
-  const credit = await tx.query(
-    `UPDATE account SET balance_minor = balance_minor + $1
-      WHERE id = $2 AND tenant_id = $3 AND currency = $4`,
-    [amount, to, tenant, currency]);
-  if (credit.rowCount !== 1) throw new Refusal("RECIPIENT_NOT_FOUND");                  // rolls back the debit too
-  await tx.query(
-    `INSERT INTO ledger_entry (tx_id, account_id, currency, minor)
-     VALUES ($1, $2, $4, -$5), ($1, $3, $4, $5)`, [txId, from, to, currency, amount]);
-});
+// One move, one transaction, one key.
+export async function transfer(db: Db, t: Transfer): Promise<{ txId: string }> {
+  if (t.amount <= 0n || t.from === t.to) throw new Refusal("INVALID_TRANSFER");
+  return db.transaction(async (tx) => {
+    const claim = await tx.query(
+      `INSERT INTO ledger_tx (tenant_id, idempotency_key) VALUES ($1, $2)
+       ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING id`, [t.tenant, t.key]);
+    if (claim.rowCount === 0) return recordedResult(tx, t.tenant, t.key); // replay: no balance touched
+    const txId = claim.rows[0].id;
+
+    const accounts = await tx.query(
+      `SELECT id, balance_minor FROM account
+        WHERE id = ANY($1) AND tenant_id = $2 AND currency = $3
+        ORDER BY id FOR UPDATE`, [[t.from, t.to], t.tenant, t.currency]);
+    if (accounts.rowCount !== 2) throw new Refusal("ACCOUNT_NOT_FOUND");   // throw = rollback, claim included
+    const source = accounts.rows.find((r) => r.id === t.from)!;
+    if (source.balance_minor < t.amount) throw new Refusal("INSUFFICIENT_FUNDS");
+
+    await tx.query("UPDATE account SET balance_minor = balance_minor - $1 WHERE id = $2", [t.amount, t.from]);
+    await tx.query("UPDATE account SET balance_minor = balance_minor + $1 WHERE id = $2", [t.amount, t.to]);
+    await tx.query(
+      `INSERT INTO ledger_entry (tx_id, account_id, currency, minor) VALUES ($1, $2, $4, -$5), ($1, $3, $4, $5)`,
+      [txId, t.from, t.to, t.currency, t.amount]);
+    return { txId };
+  });
+}
 ```
 
 | Check | Bug without it |
 |---|---|
-| **Both** `UPDATE`s must touch exactly one row, else roll back | a recipient in another tenant (or another currency) matches zero rows; the debit commits alone and money vanishes |
-| `tenant_id` and `currency` in both `WHERE`s | a foreign key checks the id only — it accepts another tenant's account |
-| Fixed lock order across accounts | A→B and B→A at once deadlock |
+| `amount > 0` and `from ≠ to`, before the transaction | a negative amount passes the funds check and moves money backwards out of the other account |
+| Idempotency key claimed with `ON CONFLICT … DO NOTHING`; a replay returns the recorded result | a plain `INSERT` raises a unique violation on replay — or, without the key, the move runs twice |
+| `tenant_id` and `currency` on the **locking** read; exactly two rows or refuse | an out-of-scope account is locked (blocking another tenant) or matched by id alone; the debit commits without its credit |
+| One `SELECT … ORDER BY id FOR UPDATE` | A→B and B→A at once deadlock |
+| Refusals throw, so the claim rolls back with everything else | a refused request's key is burned and the corrected retry is reported as a replay |
 
 ## 🔒 Lock, re-read, then draw down
 
@@ -182,12 +188,25 @@ Example tests check the trades you thought of. Properties check the ones you did
 ```ts
 import fc from "fast-check";
 
+test("a funded transfer applies: debit, credit, two entries", () => {
+  const book = openingBook({ A: { EUR: 100n }, B: { EUR: 0n } });
+  expect(applyOrRefuse(book, { from: "A", to: "B", currency: "EUR", amount: 40n })).toBe(true);
+  expect([balance(book, "A", "EUR"), balance(book, "B", "EUR")]).toEqual([60n, 40n]);
+  expect(book.transactions.at(-1)!.entries).toEqual([
+    { account: "A", currency: "EUR", minor: -40n },
+    { account: "B", currency: "EUR", minor: 40n },
+  ]);
+});
+
 test("any sequence of transfers conserves the total, per currency", () => {
   fc.assert(
     fc.property(fc.array(arbTransfer, { maxLength: 200 }), (ops) => {
       const book = openingBook();
       const before = totalsByCurrency(book);
-      for (const op of ops) applyOrRefuse(book, op); // refusals are fine; partial moves are not
+      for (const op of ops) {
+        const valid = isFundedAndValid(book, op);            // judged before applying
+        expect(applyOrRefuse(book, op)).toBe(valid);           // a refuse-everything stub fails here
+      }
       expect(totalsByCurrency(book)).toEqual(before);
       for (const t of book.transactions) {
         // Per currency, per transaction: `+1 EUR, -1 USD` sums to 0 overall and is still unbalanced.

@@ -96,23 +96,30 @@ Old leader's late fire → zero rows → no-op. **The watermark is monotonic, so
 
 ```ts
 const MIGRATE_LOCK = 4919202607n;
-const deadline = Date.now() + 60_000;
-const left = () => Math.max(0, deadline - Date.now());
-const conn = await withTimeout(pool.reserve(), left());           // connect is bounded too
+// One dedicated connection, bounded by the server and the driver — no client-side race wrapper.
+// connect_timeout bounds the dial; statement_timeout bounds each query server-side;
+// tcp_user_timeout drops a dead peer, so a stalled socket errors instead of hanging.
+const conn = await connect(
+  `${DATABASE_URL}?connect_timeout=10&tcp_user_timeout=10000&options=-c%20statement_timeout%3D5s`,
+);
 try {
-  while (!(await withTimeout(conn.one`select pg_try_advisory_lock(${MIGRATE_LOCK}) as ok`, left())).ok) {
-    if (left() === 0) throw new DeployError("MIGRATE_CONCURRENT"); // fail the deploy
-    await sleep(Math.min(500, left()));
+  const deadline = Date.now() + 60_000;
+  while (!(await conn.one`select pg_try_advisory_lock(${MIGRATE_LOCK}) as ok`).ok) {
+    if (Date.now() > deadline) throw new DeployError("MIGRATE_CONCURRENT"); // fail the deploy
+    await sleep(500);
   }
-} catch (err) {
-  await conn.close();   // a stalled session must not linger holding — or later taking — the lock
-  throw err;
+  await migrate(conn);  // a long step raises its own bound: SET LOCAL statement_timeout
+} finally {
+  await conn.close();   // ending the session releases the lock — on success and on every failure
 }
 ```
 
-`withTimeout` rejects once the remaining budget is spent — a stalled connection never reaches the deadline check otherwise.
-
-On a dedicated connection (pool pinned to `max: 1`). Blocking `pg_advisory_lock` has no timeout — a wedged predecessor hangs the deploy instead of failing it.
+| Rule | Why |
+|---|---|
+| Dedicated connection, never a pooled one | the session lock must belong to a session this process owns and ends |
+| Every wait bounded by the server or the driver | a stalled query or socket errors out instead of hanging past the 60 s budget |
+| `finally` closes the connection | no path leaves a session holding — or later taking — the lock |
+| Polled `pg_try_advisory_lock`, never blocking `pg_advisory_lock` | the blocking form has no timeout — a wedged predecessor hangs the deploy instead of failing it |
 
 ## 🚇 Transaction-pooling proxies
 

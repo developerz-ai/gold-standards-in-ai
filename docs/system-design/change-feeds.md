@@ -9,7 +9,7 @@
 | Walk rows committed long ago — a backfill, a one-off sweep | keyset `where (created_at, id) > ($1,$2)` → [data-and-scale.md](../architecture/data-and-scale.md#work-per-run-is-bounded-by-a-constant-not-by-table-size) | — |
 | Incremental re-read where a repeat is harmless (idempotent upsert by key) | `updated_at` watermark **minus a lag** | [Cheap fallback](#-cheap-fallback-watermark-minus-a-lag) |
 | A feed consumers checkpoint against, no loss allowed | capture in the producer's tx → one publisher assigns positions → readers page to a committed head | [The exact feed](#-the-exact-feed-capture-publish-page-to-head) |
-| Live changes over an at-most-once bus | `(producer, seq)` on every message + an idle heartbeat, gap → fresh snapshot | [Gap detection](#-at-most-once-buses-number-every-message) |
+| Live changes over an at-most-once bus | `(producer, seq)` on every message, gap or silence timeout → fresh snapshot | [Gap detection](#-at-most-once-buses-number-every-message) |
 | Pulling from a provider you don't control | cursor advances only over contiguous **proven** coverage | [External sync](#-external-sync-empty-is-a-claim) |
 
 ## ⏱️ A write timestamp is not a commit order
@@ -127,9 +127,9 @@ Fire-and-forget pub/sub (core NATS `publish`, Redis pub/sub, UDP) cannot tell "n
 | Side-by-side producers never chain | one per app process — a new one says nothing about the others; a hole inside any one sequence is a gap |
 | Repair = fresh snapshot | tell the subscriber "re-read", never replay a log the bus never kept |
 | Fields optional on the wire | a node reading an older producer detects nothing, rather than reporting false gaps |
-| An idle producer heartbeats its last `seq` | a gap is only visible when a later number arrives — lose the last message before the producer goes quiet and nothing reveals it. A periodic `(producer, last_seq)` beat (or a periodic re-snapshot) bounds how long a trailing loss stays hidden |
+| Silence past a timeout = gap | a gap shows only when a later number arrives, so a lost last message stays hidden while the producer is quiet — or dead. Idle producers beat `(producer, last_seq)`; the **subscriber** re-snapshots when it hears nothing from a producer for T. The subscriber's timer is the bound, not the producer's beat |
 
-**Detection, not delivery.** The sequence makes a loss visible — once a later number or a heartbeat arrives; it does not make the bus reliable. Need delivery → a durable stream or the outbox → [outbox-and-delivery.md](outbox-and-delivery.md). Live fan-out mechanics → [realtime-fanout.md](realtime-fanout.md).
+**Detection, not delivery.** The sequence makes a loss visible — or once the subscriber's silence timeout fires; it does not make the bus reliable. Need delivery → a durable stream or the outbox → [outbox-and-delivery.md](outbox-and-delivery.md). Live fan-out mechanics → [realtime-fanout.md](realtime-fanout.md).
 
 ## 🌐 External sync: "empty" is a claim
 
@@ -139,7 +139,7 @@ A provider page that comes back empty or short is **ambiguous**: no data, a prov
 |---|---|
 | First empty bounded read **holds** the cursor | record it with a reason (`window_empty`), `succeeded=false`, cursor unchanged |
 | A **confirmed repeat** is the minimum, not proof | a second session reads the exact same window — same account, same dates — and also gets empty. A one-day drift, another account, or the same session is not confirmation. A repeat does not rule out a scope loss that persists across sessions |
-| Release on **independent evidence** | the session proves it can see the account (it is listed, a neighbouring window returns rows) **and** the window is complete (opening and closing balance equal, or a provider total of 0). Without it, advancing on a repeat is an accepted risk — write it down and keep a later reconciliation that re-reads the window |
+| Release on **independent evidence** | the session proves it can see the account (it is listed, a neighbouring window returns rows) **and** the window is complete (an authoritative record count of 0 for that window). Without it, advancing on a repeat is an accepted risk — write it down and keep a later reconciliation that re-reads the window |
 | Advance only over **contiguous** coverage | interval finishing beyond a gap is remembered (`completed_ahead`), not crossed; the cursor absorbs it once the gap closes |
 | Verdict from **committed state** | parallel intervals finish in any order; a row's `succeeded` is computed from the committed cursor at write time, never "whatever the last writer said" |
 | A false negative beats a false positive | a covered day reported uncovered costs one more sync; an uncovered day reported covered is a silent stop |
@@ -179,9 +179,9 @@ During a rollout, old and new pods read the same rows and the same bus.
 | "Add a 5-minute delay so in-flight writes land" | a delay is not a visibility fence — fix the ordering, keep delays only as a consumer policy |
 | Ordering a feed by `bigserial` / txid | positions assigned **after** commit, by one publisher under a lock |
 | Plain base64 position as the cursor | signed, versioned, tenant- and generation-bound |
-| Subscriber assumes the bus delivered everything | `(producer, seq)` + gap detector + idle heartbeat → re-snapshot |
+| Subscriber assumes the bus delivered everything | `(producer, seq)` + gap detector + silence timeout → re-snapshot |
 | Gap repaired by replaying "the log" | fresh snapshot; the at-most-once bus kept no log |
-| Empty provider page → advance the cursor | hold; advance on a confirmed repeat **plus** evidence of scope and completeness (balances, totals) |
+| Empty provider page → advance the cursor | hold; advance on a confirmed repeat **plus** evidence of scope and an authoritative zero count |
 | Cursor jumps to the max finished interval | advance over contiguous coverage only; remember the rest |
 | Aggregate verdict = last writer's flag | recompute from committed state at write time |
 | `.all()` / no `limit` on a sync read | explicit limit + cursor, paged to exhaustion, tested past page one |

@@ -149,10 +149,11 @@ A login that spends a one-time code, a payment send, a write to an external syst
 | `step.run(…, { once: true })` killed after its `started` record → outcome unknown, `fn` ran at most once | that is the correct answer, not a divergence |
 
 ```sql
--- one row per irreversible step; the unique key is the guard, the epoch fences a zombie
+-- one row per irreversible step: the unique key allows one send ever; the locked epoch check stops a zombie winning it
 INSERT INTO step_intents (run_id, step, lease_epoch, sent_at)
 SELECT $1, $2, $3, now()
   FROM runs WHERE id = $1 AND status = 'running' AND lease_epoch = $3   -- still the owner
+   FOR UPDATE                                                           -- waits for a concurrent reclaim, rechecks the new epoch
 ON CONFLICT (run_id, step) DO NOTHING
 RETURNING run_id;                                                       -- 0 rows → spent or fenced: do not send
 ```
@@ -195,7 +196,7 @@ A durable job is only as durable as what its author left outside a step. Test it
 
 | Test | Does | Red when |
 |---|---|---|
-| **Crash at every boundary** | one clean run, recording **committed effects** (row writes, mails, calls out, enqueues — deduped by their idempotency key, as the provider would) apart from **attempts**; then one run per boundary crossed — after each step write, each settle — killing the worker there and letting a second worker reclaim after the lease; then the same boundary with the write's **answer lost** | a committed effect lands a different number of times than in the clean run (naming the effect and the step it follows), or the run ends outside its allowed terminal states — extra **attempts** alone are never red |
+| **Crash at every boundary** | one clean run, recording **committed effects** (row writes, mails, calls out, enqueues — deduped by their idempotency key, as the provider would) apart from **attempts**; then one run per boundary crossed — after each step write, each settle — killing the worker there and letting a second worker reclaim after the lease; then the same boundary with the write's **answer lost** | a repeatable effect lands a different number of times than in the clean run (naming the effect and the step it follows); a nonrepeatable step sends **more than once**, or sends fewer times than the clean run without the run ending in its named in-doubt state — extra **attempts** alone are never red |
 | **Seeded fault simulation** | N workers, one queue, every driver call interleaved by a seeded picker and faulted: `kill`, `answer-lost`, `lease-lapse`, `duplicate-claim`, `clock-jump` | the app's invariant fails (replay by seed) — or **one seed traces two ways** (each seed runs twice) |
 | **Real locking on** | the uniqueness / lock spec enables the lock the test env disables | the duplicate gets through |
 

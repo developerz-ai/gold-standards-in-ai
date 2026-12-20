@@ -156,7 +156,7 @@ for a in SA (check deadline after the first):
     for b in SB where lo − a ≤ b ≤ hi − a:           # binary-search the range
         if ++found == 2: return Ambiguous           # → review
         keep (a, b)
-if found == 1 and truncated: return Review         # a dropped item may make a second subset
+if truncated: return Review                        # a dropped item may make a second subset — or the only one
 return found == 1 ? Unique : None
 ```
 
@@ -165,7 +165,7 @@ return found == 1 ? Unique : None
 | Meet-in-the-middle | `O(2^(s/2) · s)` instead of `2^s` — 12 items → 2×64 half-sums |
 | Sums in 128-bit ints | Up to 12 int64 minor-unit amounts, plus the range bounds, overflow int64 |
 | Stop at 2 solutions | Two subsets that sum right = no evidence for either → review |
-| Truncated pool → review | Target 100, kept `60 + 40`, dropped 13th item 20 → `60 + 20 + 20` also fits; uniqueness over a cut pool proves nothing. Solve anyway — the subset is review evidence |
+| Truncated pool → review | Target 100, kept `60 + 40`, dropped 13th item 20 → `60 + 20 + 20` also fits; uniqueness over a cut pool proves nothing, and neither does "no subset" (kept items of 95, dropped 5 → `95 + 5`). Solve anyway — any subset is review evidence |
 | Deadline is a `LimitHit`, never `None` | A found-but-unproven-unique subset is review evidence, never an auto-match |
 | Range `[lo, hi]`, not equality | The same solver serves exact sums and net-of-fee bands |
 
