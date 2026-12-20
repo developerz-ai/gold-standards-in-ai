@@ -98,13 +98,13 @@ Store amounts as **integer minor units** (cents, pence, yen has none) to avoid b
 type Money = { minor: number; currency: string }; // { minor: 129900, currency: "EUR" }
 
 export function formatMoney(m: Money, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: m.currency,
-  }).format(m.minor / 100);
+  const fmt = new Intl.NumberFormat(locale, { style: "currency", currency: m.currency });
+  const scale = fmt.resolvedOptions().maximumFractionDigits ?? 2; // JPY 0 · EUR 2 · KWD 3
+  return fmt.format(m.minor / 10 ** scale);
   // de-DE / EUR → "1.299,00 €"   ·   en-US / USD → "$1,299.00"
 }
 ```
+- **Never `minor / 100`** — the scale is the currency's (ISO 4217): `¥1,299` stored as `1299` would print `¥13`. Where display and booking must agree exactly, store the scale with the amount → [money & ledgers](../system-design/money-and-ledgers.md).
 - **Math on `minor` only** (integers); divide by the minor-unit scale solely at format time.
 - `Intl` handles grouping, decimal separators, symbol placement, and currency-specific decimals (JPY shows no cents) — don't reimplement.
 - Multi-currency: store `{ minor, currency }` as a unit; never sum across currencies without an explicit conversion step.

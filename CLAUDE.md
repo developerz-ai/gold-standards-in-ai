@@ -45,7 +45,7 @@ Run from the repo root; each script resolves the repo root itself.
 | `docs/00-philosophy.md` | the core thesis; indexed in the root `README.md` and in `docs/README.md` — its section index, both required indexes |
 | `docs/<section>/README.md` | index for each section |
 | `docs/<section>/<topic>.md` | one topic per file |
-| `docs/<section>/` | 8 sections — `ai-agents`, `architecture`, `developer-experience`, `frontend-craft`, `infrastructure`, `stack`, `workflow`, `writing-for-agents` |
+| `docs/<section>/` | 9 sections — `ai-agents`, `architecture`, `developer-experience`, `frontend-craft`, `infrastructure`, `stack`, `system-design`, `workflow`, `writing-for-agents` |
 | `.claude/agents/` | specialists — `writing-rules.md`, `readme-index.md`, `link-integrity.md`, `dated-claims.md` |
 | `.claude/commands/` | `/feature` — the doc workflow · `/planx` — plan slices |
 | `.claude/skills/` | `verify-change` · `stale-claims` · `plan-slices` |

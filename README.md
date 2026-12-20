@@ -17,6 +17,7 @@ Think of it as **the judgment of a senior engineer with 30 years of experience w
 |---|---|
 | Understand the whole philosophy | [docs/00-philosophy.md](docs/00-philosophy.md) |
 | Make a repo great for AI agents | [docs/writing-for-agents/](docs/writing-for-agents/README.md) |
+| Design a big distributed system — queues, caches, failover, scale | [docs/system-design/](docs/system-design/README.md) · [scale ladder](docs/system-design/scale-ladder.md) · [algorithms](docs/system-design/algorithms-and-data-structures.md) · [toolbox](docs/system-design/toolbox.md) |
 | Pick the stack & structure | [docs/architecture/](docs/architecture/README.md) · [docs/stack/](docs/stack/README.md) |
 | Grow a project from pre-MVP to really big | [abstractions & growth](docs/architecture/abstractions-and-growth.md) · [shape now, capacity later](docs/architecture/data-and-scale.md) |
 | Get fast feedback loops (DX) | [docs/developer-experience/](docs/developer-experience/README.md) · [inner loop](docs/developer-experience/inner-loop.md) |
@@ -75,6 +76,24 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [rust-apis.md](docs/stack/rust-apis.md) — 🦀 Rust for hot-path / high-throughput APIs
 - [databases.md](docs/stack/databases.md) — 🐘 Postgres → 🌍 YugabyteDB · 🐉 Dragonfly · ☁️ R2
 - [mobile.md](docs/stack/mobile.md) — 📱 native Swift (iOS) + Kotlin (Android)
+
+### 3a. 🧮 System design
+Distributed systems, the algorithms and data structures behind them, and the tools we run them with.
+- [system-design/README.md](docs/system-design/README.md) — the index
+- [outbox-and-delivery.md](docs/system-design/outbox-and-delivery.md) — 📬 **the commit is the enqueue** — lose/duplicate per hop, in-doubt states, epoch fencing, poison pills, kill-at-every-boundary proofs
+- [postgres-job-queue.md](docs/system-design/postgres-job-queue.md) — 🐘 Postgres as the queue — one claim CTE, `visible_at` lease, fenced acks, HOT heartbeats, proven NOTIFY wake
+- [replicas-and-singletons.md](docs/system-design/replicas-and-singletons.md) — 🧬 **guarantees multiply by replica count** — declared scope, lease-row leaders, read-your-writes, the authority's clock and quota
+- [change-feeds.md](docs/system-design/change-feeds.md) — 🔄 a timestamp cursor skips late commits — gap-free positions, seq gap detection, coverage-only sync cursors
+- [caching.md](docs/system-design/caching.md) — 🗄️ caching, correct first — authority + build id in the key, write-site invalidation, fill fence, byte LRU
+- [backpressure-and-limits.md](docs/system-design/backpressure-and-limits.md) — 🚦 **everything bounded** — refusing gates, bounded streams, rate-limit algorithms, retry budgets, deadlines
+- [failure-and-failover.md](docs/system-design/failure-and-failover.md) — 🧯 classify by what fixes it — breakers, provider outages, rendezvous placement, honest failover
+- [realtime-fanout.md](docs/system-design/realtime-fanout.md) — 📡 realtime fan-out — per-node rings, synchronous caps, herd-free drains
+- [deterministic-simulation.md](docs/system-design/deterministic-simulation.md) — 🎲 deterministic simulation & netcode — fixed-point, labelled RNG, canonical hash, spatial structures
+- [reconciliation-and-ingestion.md](docs/system-design/reconciliation-and-ingestion.md) — 🧾 reconciliation — identity for id-less records, block → score → solve, subset-sum
+- [money-and-ledgers.md](docs/system-design/money-and-ledgers.md) — 💰 money & ledgers — minor units, reserve → settle, conservation tests, invariant catalog
+- [scale-ladder.md](docs/system-design/scale-ladder.md) — 🪜 **scale ladder** — one box → distributed, app code unchanged, a measured trigger per rung
+- [algorithms-and-data-structures.md](docs/system-design/algorithms-and-data-structures.md) — 🧠 the catalog — every trick, when to reach for it, who owns it
+- [toolbox.md](docs/system-design/toolbox.md) — 🧰 the tools we use, one rule each
 
 ### 4. 🛠️ Developer experience
 - [developer-experience/README.md](docs/developer-experience/README.md) — the index
