@@ -66,6 +66,7 @@ last_updated: <YYYY-MM-DD>
 ## Rules
 
 - The plan dogfoods the house style: lead with the rule, fragments over sentences, tables over paragraphs, no meta-framing.
+- Findings apart from strategy: what is wrong with the docs goes in `findings/<area>.md`, one row each, written by the agent that found it (its only write; it answers in a few lines). The `<NN>` files say how to go about it, with a seat table (seat · owns · findings) that `/feature` dispatches as is → [why](../../docs/writing-for-agents/workflow-commands.md#findings-strategy-execution--three-things-three-places).
 - Reference-only: point at docs, don't restate their content.
 - No checkboxes. Plain bullets. `status.yml` is the only tracker.
 - Multiple files always: `overview.md` + `<NN>-<aspect>.md` slices.

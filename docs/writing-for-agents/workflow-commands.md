@@ -35,6 +35,22 @@ A plan that lives only in an agent's context dies with the session. Written to d
 
 Each `<NN>-<aspect>.md` carries: a `> Part of overview.md. Depends on: <NN or none>` line · **Files to change** (`path:line` — what, why) · **Steps** (ordered, concrete) · **Tests** (what to add, which command) · **Done when**.
 
+### Findings, strategy, execution — three things, three places
+As of 2026-12. For anything that starts with a search (a bug sweep, an audit, a big refactor):
+
+| | Holds | Written by |
+|---|---|---|
+| `findings/<area>.md` | **the problems**: one row each — `ID severity \| path:line \| problem → hint \| the test that bites`. Raw, to the point | the agent that found them, straight into its own file |
+| `<NN>-<name>.md` | **the strategy**, one file per PR: aim, how to go about it, order, traps, a seat table. Not the solution | the coordinator |
+| `/feature <plan dir>` | **the execution** | a new session that knows only the files |
+
+- **Each subagent writes its own findings file** and answers in a few lines (counts, the worst three, what it did not cover). A coordinator that retypes reports pays twice and loses detail.
+- **Hunt → disprove → gaps.** One hunter per area; then fresh agents told to *refute* the findings and the hints by running the thing; then one pass over what no report covered. What falls is struck before it costs a build.
+- **The solution belongs to the seat** that reads the code at build time. A hint is not an order; the row's test is.
+- **The seat table is the dispatch list:** `seat | owns (exclusive file set) | findings file | strategy in a line | model`. `/feature` starts the whole hive from it, without re-cutting.
+- **Few, big PRs:** cut only where one side ships without the other. Slices that share behaviour (not files) go in one PR with one integration and one gate. The [cap](#-pr-cap-by-repo-kind) holds unless the owner's plan says big on purpose; past it, name the lost reviewer coverage in the body and make up for it with a fresh-context review per seat.
+- **Ship it proactively:** every ready seat in one dispatch; the PR opened at the first green wave, so CI grades while the rest is built; the next PR's briefs written while this one waits.
+
 ### `status.yml` — the only tracker
 ```yaml
 plan: 101-internal-exchange-rates
@@ -112,7 +128,7 @@ Both rows, the same mechanism:
 - One red CI job blocks everything: a 279-file PR failing two specs holds ~90 fixes hostage; four 70-file PRs would have landed three of them.
 - Bisecting a later production issue lands on one enormous commit instead of a slice.
 
-Exceeding the cap? Split it **even if the user asked for one PR**, and say why. A repo states its own row in its `CLAUDE.md`, linking here.
+Exceeding the cap? Split it, and say why. The one exception: a plan whose owner chose big PRs, with a fresh-context review per seat in place of the skipped bot review ([why](#findings-strategy-execution--three-things-three-places)). A repo states its own row in its `CLAUDE.md`, linking here.
 
 **Two PRs in flight only when independent:** neither branch contains the other's commits, and at most one touches the migrations directory. The second merges only on a head that contains `main`'s tip, with CI green **on that head** — that check is what stops one bad merge turning the other PR red unseen. A third waits. Two branches at once need two trees → [worktrees: when](../ai-agents/hive-mind.md#-worktrees-when).
 
