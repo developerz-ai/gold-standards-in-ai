@@ -70,9 +70,9 @@ A payload that can cut the way back to a box (firewall lock, SSH hardening, a ne
 | 2. Snapshot what the revert restores, under `<dir>/<id>/` | payload | refuse when there is nothing to snapshot — never overwrite the last good copy |
 | 3. Write a self-contained revert script | payload | no dependency on the repo, the network or the session |
 | 4. Arm a timer (10 min) that runs it | payload | `systemd-run --on-active=10min` — survives the session dying |
-| 5. Apply the change to **live** state only | payload | what boots (persisted rules, boot units) is untouched — a reboot loads the last proven config |
+| 5. Apply the change to **live** state only, via `deadman_apply` | payload | what boots (persisted rules, boot units) is untouched — a reboot loads the last proven config |
 | 6. Open a **new, non-multiplexed** SSH session, run `--disarm` | verb | the new session is the proof; a reused control socket proves nothing |
-| 7. Disarm claims the pending change, then publishes for boot | payload | no pending change = the revert already won → red, publish nothing |
+| 7. Disarm, under the lock and still owning the id, **publishes for boot, then releases** the claim | payload | the claim and timer stay live until publication succeeds; not ours = the revert already won → red, publish nothing |
 | 8. Disarm fails 3× (10 s apart) | verb | report "reverts, or already has" — the box heals itself |
 
 Revert and disarm race for one `pending` marker under one lock, and each removes it **only if it still holds their change id** — whoever removes it wins, the loser does nothing. A late disarm or an old timer can never consume a newer change's marker.
@@ -86,17 +86,25 @@ deadman_claim() {    # <name> → prints a fresh change id (step 1, before any s
     || die "deadman-$1: a change is pending or reverting"
   echo "$id"
 }
-owns() { echo "[ \"\$(cat '$1/pending' 2>/dev/null)\" = '$2' ] && rm '$1/pending'"; }
+holds() { echo "[ \"\$(cat '$1/pending' 2>/dev/null)\" = '$2' ]"; }   # ownership test, run under the lock
+deadman_release() {  # <name> <id> — any failure before the timer is armed: drop our own claim
+  local dir="/var/lib/deadman/$1"; flock "$dir/lock" sh -c "$(holds "$dir" "$2") && rm '$dir/pending'"
+}
 deadman_arm() {      # <name> <id> <minutes> <revert-script>
   local dir="/var/lib/deadman/$1" unit="deadman-$1-$2"
   systemd-run --quiet --unit="$unit" --on-active="${3}min" \
-    flock "$dir/lock" sh -c "$(owns "$dir" "$2") && sh '$4'" \
-    || { flock "$dir/lock" sh -c "$(owns "$dir" "$2")"; die "could not arm $unit"; }
+    flock "$dir/lock" sh -c "$(holds "$dir" "$2") && sh '$4' && rm '$dir/pending'" \
+    || { deadman_release "$1" "$2"; die "could not arm $unit"; }
 }
-deadman_disarm() {   # <name> <id> — from a NEW session only
+deadman_apply() {    # <name> <id> <live-change-script> — re-check ownership, hold the lock through a bounded apply
+  local dir="/var/lib/deadman/$1"
+  flock "$dir/lock" timeout 60 sh -c "$(holds "$dir" "$2") && sh '$3'" \
+    || die "deadman-$1: lost the claim (the revert won) or the apply failed — never write live state unowned"
+}
+deadman_disarm() {   # <name> <id> <publish-boot-script> — from a NEW session only
   local dir="/var/lib/deadman/$1" unit="deadman-$1-$2"
-  flock "$dir/lock" sh -c "$(owns "$dir" "$2")" \
-    || die "$unit: not pending — the revert already ran; publish nothing"
+  flock "$dir/lock" sh -c "$(holds "$dir" "$2") && sh '$3' && rm '$dir/pending'" \
+    || die "$unit: not ours or publish failed — the revert runs; publish nothing"
   systemctl stop "$unit.timer" 2>/dev/null || true
   echo "deadman_disarmed=$unit"
 }
@@ -108,7 +116,9 @@ deadman_disarm() {   # <name> <id> — from a NEW session only
 | Disarm wins | the timer may still fire; the revert finds no `pending` (or another change's id) and does nothing |
 | A revert is running when the next change starts | step 1 waits on the same lock — never snapshot while a revert restores |
 | Same-name retry after a revert | new change id, new unit name — the old timer and a late disarm both fail the id check |
-| `systemd-run` fails | clear `pending` if it still holds this id, or every later change is refused |
+| Any step before the timer is armed fails (nothing to snapshot, `systemd-run` refuses) | `deadman_release` drops our own claim, or every later change is refused |
+| Payload crashed holding a claim | a claim whose `deadman-<name>-<id>` timer is not active is stale: the next run clears it under the lock before claiming |
+| Payload stalls past the timer, then resumes | `deadman_apply` re-checks ownership under the lock right before the live write — the revert already won, so it refuses |
 | Boot config | published only after `deadman_disarmed=` |
 
 ```ts

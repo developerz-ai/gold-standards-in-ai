@@ -83,12 +83,12 @@ E_DB_DRIFT: schema differs from migrations
 
 ## 🚦 The gate refuses a bad fix
 
-`fix` is checked as code at **every** `fix:` site in shipped source: a string literal is parsed as a command; a `cmd("…", {…})` call must name a registered template and pass args matching its schema; **any other expression is refused**. A `${…}` counts as unknown, never as a command.
+`fix` is checked as code at **every** `fix:` site in shipped source: a string literal is either a command (parsed against the CLI) or an **edit** in the form `edit <path>: <change>` (the path must exist); a `cmd("…", {…})` call must name a registered template and pass args matching its schema; **any other expression is refused**. A `${…}` counts as unknown, never as a command.
 
 | ❌ Refused `fix` | ✅ Accepted |
 |---|---|
 | `check your database connection` | `app doctor --json` |
-| `add a description` | `add description to meta in site/pricing/page.tsx` |
+| `add a description` | `edit site/pricing/page.tsx: add description to meta` |
 | `see the docs` | `app errors explain E_SW_SCOPE_INVALID` |
 | `retry later` | `app jobs retry 8f2a1c --from-step nudge` |
 
