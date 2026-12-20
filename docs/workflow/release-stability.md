@@ -40,12 +40,12 @@ Write the list down, in the repo. Unlisted = not promised.
 
 | Release | When | Branch | Dist-tag |
 |---|---|---|---|
-| major | ≤ 1 per **90 days**, counted from the heading date of the previous major's changelog file | `next`, merged into `main` when the window opens | `latest` |
+| major | ≤ 1 per **90 days**, counted from the previous major's **publication time on the registry** | `next`, merged into `main` when the window opens | `latest` |
 | minor | weekly, when something shipped | `main` | `latest` |
 | patch, current major | as needed | `main` | `latest` |
 | patch, previous major | security only, until 6 months after its successor | `release/<major>.x` | `maint-<major>` |
 
-- The window date is read from a file (the changelog heading), never from memory. The bump that ships a major rewrites the "next window opens on" line in the stability doc.
+- The clock reads the registry, never a heading or memory: `npm view <pkg> time --json`, the `X.0.0` key — the moment strangers could install it. A major stamped on day 1 and published on day 30 counts from day 30. The release check reads it; the "next window opens on" line in the stability doc is rewritten from it.
 - An owner ruling that opens a window early is written into the stability doc, dated, with its reason. It resets the clock from that major.
 - A maintenance publish never moves `latest` — the dist-tag comes from a script that reads the registry's `latest`, and `npm publish` never runs without `--tag`.
 - Why: one agent-built framework shipped 31 majors and 661 `BREAKING —` entries before adopting the window (As of 2026-12). Agents make breaks cheap to write; the window makes them expensive to ship.
@@ -65,7 +65,7 @@ Write the list down, in the repo. Unlisted = not promised.
 
 | Rule | Check |
 |---|---|
-| a removal or rename ships its alias, marked `@deprecated`, for **≥ one minor** first | compare the entry file's export names against the **previous release tag**: a name that is gone must have carried `@deprecated` there |
+| a removal or rename ships its alias, marked `@deprecated`, for **≥ one minor** first | compare the entry file's export names against a **minor tag** of the current major (`vN.M.0`, `M ≥ 1`): a name that is gone must have carried `@deprecated` there. A deprecation added only in a patch doesn't count |
 | the upgrade guide names every edit across one major | an upgrade across one major names nothing a minor didn't already warn about |
 | the marker lives in the type/doc comment | the editor shows it; no runtime deprecation logging |
 
@@ -117,14 +117,14 @@ Publish this table in the stability doc. A rule with no "refused by" cell is a w
 
 | Rule | Refused by | Code |
 |---|---|---|
-| one major per window | `bin/release --bump`, `bin/release --check`, the gate | `X_RELEASE_MAJOR_WINDOW` |
+| one major per window | `bin/release --bump` and `bin/release --check` — both read the registry, so neither runs in the offline gate | `X_RELEASE_MAJOR_WINDOW` |
 | no break on `main` while the window is closed | the changelog check, on the PR's base branch | `X_BREAKING_ON_MAIN` |
 | a removal was deprecated first | the deprecation check, against the previous tag | `X_RELEASE_UNDEPRECATED_REMOVAL` |
 | a bump branch is `chore/release-X.Y.Z`; `release/*` is only `release/<major>.x` | `bin/release --bump`; workflow filters pinned by a shape test | `X_RELEASE_BRANCH_NAME` |
 | supported runtimes = what the gate and the matrix run | a test comparing the table to the matrix | `X_COMPAT_TABLE_DRIFT` |
 | a maintenance publish never moves `latest` | the dist-tag script in the release workflow; the registry audit | `X_REGISTRY_LATEST_DRIFT` |
 
-The bump refuses before any file moves; `--check` refuses again before a tag is cut; the gate refuses a changelog that broke it. A maintainer bot can judge *whether* a release is due — it can't cut a major the window refuses.
+The bump refuses before any file moves; `--check` refuses again before a tag is cut and before any publish. A maintainer bot can judge *whether* a release is due — it can't cut a major the window refuses.
 
 ## 🚀 Publishing — CI only, no token
 
@@ -135,12 +135,16 @@ The bump refuses before any file moves; `--check` refuses again before a tag is 
 | publish over **OIDC as a trusted publisher** — no long-lived registry token; provenance is attested automatically | a local `npm publish` ships tarballs with no provenance — the one such release stays visible in the registry forever |
 | a registry token only for the **first** publish of a new package | a trusted publisher can't attach to a package that doesn't exist yet; any other use bypasses provenance |
 | `id-token: write` on the `publish` job only, behind a `check` job with no environment | the job that runs `install` holds the publishing identity |
+| the `check` job builds and packs; `publish` checks each tarball's sha256 and runs `npm publish <tarball> --ignore-scripts` — no checkout, no install, no build | a `prepublishOnly` script runs next to the publishing identity |
 | first step: refuse any ref but `refs/tags/v*` | a dispatch off a branch publishes |
 | the tag is annotated, cut by CI after the **whole** CI run on the release commit is green | reading one job's result: a tag with a red app gate published |
 | the tag and every manifest agree **before** any publish (`bin/release --check X.Y.Z`) | 30 manifests all read `1.2.0` while the tag said `v1.10.1`; each publish died `EPUBLISHCONFLICT`, halfway through |
 | the publish list is derived from the workspaces; an empty list refuses | a hand list misses the package added last month |
-| a version already on the registry is skipped and logged | a failed publish can't resume — `gh run rerun <run-id> --failed` needs the skip |
-| `concurrency.cancel-in-progress: false` | a cancelled run leaves half the packages published — a publish can't be undone |
+| a version already on the registry is skipped and logged | a partial publish can't resume |
+| a partial publish is **resumed** by re-running the release workflow on the **same** tag: `gh workflow run release.yml --ref vX.Y.Z` | the operator publishes the rest by hand, or moves the tag |
+| a pushed tag is never moved or deleted; a broken tag is **abandoned** and the next patch tagged | provenance attests one tag, two commits |
+| one `release` concurrency group, `cancel-in-progress: false` — runs never overlap | a cancelled run leaves half the packages published; two overlapping runs race `latest` |
+| a `v*` tag whose version the registry lacks is found by the daily audit and resumed as above | GitHub keeps one **pending** run per group: a third dispatch replaces the waiting one, silently |
 | npm pinned exact (As of 2026-12: `11.5.2`; `11.6.x` broke provenance with `Cannot find module 'sigstore'`) | a floating npm breaks provenance on release day |
 | every action pinned by commit SHA → [workflow security](../developer-experience/ai-first-cicd.md#workflow-security--ci-is-a-credential-store) | a moved tag runs someone else's code next to an irreversible publish |
 
@@ -169,7 +173,27 @@ jobs:
         with: { persist-credentials: false }
       - run: bin/release --check "${GITHUB_REF_NAME#v}"
       - id: tag
-        run: echo "dist-tag=$(bin/dist-tag "${GITHUB_REF_NAME#v}")" >> "$GITHUB_OUTPUT"
+        name: decide the dist-tag
+        run: |
+          set -euo pipefail
+          tag="$(bin/dist-tag "${GITHUB_REF_NAME#v}")"
+          [ -n "$tag" ] || { echo "::error::bin/dist-tag answered nothing"; exit 1; }
+          echo "dist-tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: build and pack, in publish order
+        run: |
+          set -euo pipefail
+          bin/build
+          dirs="$(bin/list-workspaces --publishable)"
+          [ -n "$dirs" ] || { echo "::error::no publishable workspaces"; exit 1; }
+          mkdir dist-pack
+          for dir in $dirs; do
+            file="$(cd "$dir" && npm pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/dist-pack" --json | jq -r '.[0].filename')"
+            name="$(jq -r .name "$dir/package.json")"
+            printf '%s\t%s\n' "$name" "$file" >> dist-pack/order.tsv
+          done
+          (cd dist-pack && sha256sum -- *.tgz > SHA256SUMS)
+      - uses: actions/upload-artifact@<sha>
+        with: { name: dist-pack, path: dist-pack/ }
   publish:
     needs: check
     runs-on: ubuntu-latest
@@ -180,25 +204,24 @@ jobs:
     env:
       DIST_TAG: ${{ needs.check.outputs.dist-tag }}
     steps:
-      - uses: actions/checkout@<sha>
-        with: { persist-credentials: false }
+      - uses: actions/download-artifact@<sha>
+        with: { name: dist-pack, path: dist-pack }
       - uses: actions/setup-node@<sha>
         with: { node-version: 22, registry-url: https://registry.npmjs.org }
-      - run: npm install -g npm@11.5.2
-      - name: publish in order, skipping what the registry already holds
+      - run: npm install -g npm@11.5.2 --ignore-scripts
+      - name: publish verified tarballs, skipping what the registry already holds
+        working-directory: dist-pack
         run: |
           set -euo pipefail
+          sha256sum --check --strict SHA256SUMS
           VERSION="${GITHUB_REF_NAME#v}"
-          dirs="$(bin/list-workspaces --publishable)"
-          [ -n "$dirs" ] || { echo "::error::no publishable workspaces"; exit 1; }
-          for dir in $dirs; do
-            name="$(jq -r .name "$dir/package.json")"
+          while IFS=$'\t' read -r name file; do
             if npm view "$name@$VERSION" version >/dev/null 2>&1; then
               echo "::notice::skipping $name@$VERSION - already published"
               continue
             fi
-            (cd "$dir" && npm publish --access public --tag "$DIST_TAG")
-          done
+            npm publish "./$file" --ignore-scripts --access public --tag "$DIST_TAG"
+          done < order.tsv
 ```
 
 ## 🩺 After publishing — audit and due-check

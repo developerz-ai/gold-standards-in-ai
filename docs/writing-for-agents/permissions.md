@@ -97,7 +97,7 @@ It matches keywords at any non-word boundary, not parsed shell, so it errs towar
 | Hook | Event | Failure named | Does |
 |---|---|---|---|
 | `guard-destructive-git` | `PreToolUse` Bash | one `git checkout -- .` lost ~200 uncommitted files across agents | refuses `checkout -- <path>`, `checkout-index`, `switch -f`, `restore` of the worktree (`--staged` alone passes), `reset --hard/--merge/--keep`, `clean`, `stash` except `list`/`show`, `rm -r` of a source dir (build output passes). Reason text: inspect with `git status`/`git diff`, undo a file by editing it back, snapshots in `git for-each-ref refs/snapshots` |
-| `snapshot-tree` | `PostToolUse` | the refusal above misses something, or a file is clobbered by a plain write | every 5 min, when tracked files differ from HEAD: whole tree (untracked too, `.gitignore` respected) → a commit at `refs/snapshots/<epoch>`. Never touches HEAD, the index or files; skips read-only subagents; prunes > 7 days and past the newest 200 |
+| `snapshot-tree` | `PostToolUse` | the refusal above misses something, or a file is clobbered by a plain write | every 5 min, when the candidate tree differs from HEAD's (an untracked-only change counts): the source paths, untracked too, `.gitignore` respected → a commit at `refs/snapshots/<epoch>-<pid>`, created never overwritten. Local refs, never pushed. Never touches HEAD, the index or files; skips read-only subagents; prunes > 7 days and past the newest 200 |
 | `guard-test-path` | `PreToolUse` Bash | `bun test packages/mcp` — a bare argument is a substring **filter**, so it also ran a nested `examples/*/packages/mcp` under the wrong config: 86 files, 13 false failures vs 75 and 0 | refuses `bun test <path>` without the leading `./`; the reason is the corrected command |
 | `stop-drift` | `Stop` | the turn ends with a derived file (manifest, schema dump) stale; the next agent inherits a red gate | checks only what the uncommitted change can reach; blocks **once**, naming the regenerate command. A second consecutive stop (`stop_hook_active`) always passes — a stale file the turn can't fix is never a hang |
 
@@ -115,12 +115,15 @@ Row 2 holds as for the wait loop: no gate recovers discarded work, so the backst
 
 ```bash
 # core of snapshot-tree — the real index, HEAD and the files are never touched
-export GIT_INDEX_FILE=$(mktemp)
-git read-tree HEAD && git add -A .
-tree=$(git write-tree); rm -f "$GIT_INDEX_FILE"; unset GIT_INDEX_FILE
-[ "$tree" = "$(git rev-parse HEAD^{tree})" ] && exit 0
-commit=$(git commit-tree "$tree" -p HEAD -m "snapshot $(date -u +%FT%TZ)")
-git update-ref "refs/snapshots/$(date +%s)" "$commit"
+paths=(); for d in src docs scripts; do [ -d "$d" ] && paths+=("$d"); done   # source dirs only — an untracked .env outside them is never captured
+[ ${#paths[@]} -gt 0 ] || { echo "snapshot-tree: no source dirs to snapshot" >&2; exit 0; }
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export GIT_INDEX_FILE="$tmp/index"          # throwaway index
+git read-tree HEAD && git add -A -- "${paths[@]}" && tree=$(git write-tree) \
+  || { echo "snapshot-tree: staging failed — no snapshot this round" >&2; exit 0; }
+[ "$tree" = "$(git rev-parse HEAD^{tree})" ] && exit 0   # also the trigger: untracked-only changes count
+commit=$(git commit-tree "$tree" -p HEAD -m "snapshot $(date -u +%FT%TZ)") || exit 0
+git update-ref "refs/snapshots/$(date +%s)-$$" "$commit" ""   # "" = create only, never overwrite
 ```
 
 Not earned, ever: format-on-save (the gate's autofix does it), policy or approval logic, anything whose only output is advice. Automated behaviour ("always lint before commit") → a `CLAUDE.md` rule + the gate in CI that fails if it didn't happen. Mechanical checks → a [lint guard](guards-and-gotchas.md) inside `bin/check`.
