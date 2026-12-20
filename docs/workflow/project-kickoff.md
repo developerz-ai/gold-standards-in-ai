@@ -85,6 +85,7 @@ docs/plans/2026/06/24/101-receipt-approval-flow/
 ```
 
 ### Rules
+- **Problems in `findings/`, strategy in the slices** when the plan starts with a search → [workflow-commands.md](../writing-for-agents/workflow-commands.md#findings-strategy-execution--three-things-three-places).
 - **Compact English.** Fragments, not essays.
 - **Reference, don't paste.** Point at code with `path:line` and `Class#method` — never copy source into the plan.
 - **Self-contained per slice.** An executor reads `overview.md` + its one slice + the cited files. That's enough.
