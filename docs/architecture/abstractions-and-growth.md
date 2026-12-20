@@ -164,7 +164,7 @@ An agent builds the mechanism, exports it, tests it — and never calls it. One 
 | `concurrency: 1` on a job | declared, documented, in the manifest, enforced by nothing |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | in the shipped chart; no code read it |
 
-The config-key flavor: `jobs: { driver: 'redis' }` was accepted, read by nothing, and silently gave you Postgres — twelve such keys across four releases, each found by hand. Mechanize it → [guards & gotchas](../writing-for-agents/guards-and-gotchas.md).
+The config-key flavor: `jobs: { driver: 'redis' }` was accepted, read by nothing, and silently gave you Postgres — twelve such keys across four releases, each found by hand. Mechanize it → [declared, never wired](../writing-for-agents/guards-and-gotchas.md#-declared-never-wired--refuse-a-config-key-with-no-reader).
 
 | Rule | Why |
 |---|---|

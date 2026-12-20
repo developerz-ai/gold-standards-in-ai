@@ -22,6 +22,7 @@ The throughline: **an agent is only as good as the context and tooling you hand 
 | 12 | [reviewer-agents.md](reviewer-agents.md) | 🔎 Reviewer agents people trust — precision gate, false-positive skip list, silent-failure lens, parallel specialist lenses, fresh-eyes loop, one reply per review thread |
 | 13 | [prompts-for-weak-models.md](prompts-for-weak-models.md) | 🪶 Prompts a cheaper model can follow — same rules, flatter shape, output contracts, before/after |
 | 14 | [system-prompts.md](system-prompts.md) | 📜 System prompts you ship — value per dollar, orchestrator vs worker, asking per mode, byte-stable tool surface, effort per tier |
+| 15 | [facts-as-commands.md](facts-as-commands.md) | 🧮 Facts as commands — no version, count or ordinal in prose; every fact names the command that answers it; claims labelled measured/unmeasured; measurements with query, window, denominator |
 
 Building with a team of agents inside one of those commands? → [../ai-agents/hive-mind.md](../ai-agents/hive-mind.md).
 

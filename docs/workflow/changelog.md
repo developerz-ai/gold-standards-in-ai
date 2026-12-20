@@ -1,14 +1,15 @@
 # 📜 Changelog
 
-**Keep a Changelog + SemVer, and once the file grows, `CHANGELOG.md` becomes an index.** Each release's notes go in their own file, and pending notes go in `docs/changelog/unreleased.md`. Every entry is written in the same PR as the change.
+**Keep a Changelog + SemVer, and once the file grows, `CHANGELOG.md` becomes an index.** Each release's notes go in their own file. Each PR's note goes in its own fragment, `.changes/<issue>-<slug>.md`, never in a shared file; the release folds the fragments. Every entry is written in the same PR as the change.
 
 ## 📏 The rules
 | Rule | Fails when |
 |---|---|
 | Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [SemVer](https://semver.org/spec/v2.0.0.html), tags `vX.Y.Z` | headings are free-form; a breaking change ships as a patch |
-| Write the entry **in the PR that makes the change** | notes get batched at release from `git log` |
+| Write the entry **in the PR that makes the change**, as a fragment `.changes/<issue>-<slug>.md` | notes get batched at release from `git log` |
+| No PR edits a shared pending file — not `CHANGELOG.md`'s `[Unreleased]`, not `unreleased.md` | two open PRs each add a line, conflict, and every merge sends the rest back to rebase |
 | Split into an index **past ~500 lines or ~25 releases**, whichever comes first | an agent reads the first 2,000 lines and misses the rest |
-| Old release notes are frozen; only `unreleased.md` moves | someone edits history in `2.10.0.md` |
+| Old release notes are frozen; only `.changes/` and `unreleased.md` move | someone edits history in `2.10.0.md` |
 | One tool writes the version and the notes (`bin/bump`), and one tool proves they agree (`bin/verify-version`) | a release is cut by hand-editing five files |
 | A refusal leaves the tree byte-unchanged | a half-run bump leaves the index and the files out of step |
 
@@ -16,15 +17,18 @@
 | One big `CHANGELOG.md` | Index + one file per release |
 |---|---|
 | Thousands of lines. An agent pays the context cost on every read, and readers truncate it | Each read is the index plus the one release it needs |
-| Every PR appends to the same hunk at the top, so parallel PRs conflict | Conflicts are confined to one small `unreleased.md` |
+| Every PR appends to the same hunk at the top, so parallel PRs conflict | Each PR adds its own `.changes/` file — nothing to conflict on |
 | Old notes sit in the diff path of every edit | Old notes are files nobody opens for writing |
 | `grep` for a version gives you a line number, not a file | `docs/changelog/X.Y.Z.md` is addressable by name |
 
 ## 📁 Layout
 ```
 CHANGELOG.md                  # preamble + index (descending SemVer) + tag link definitions
+.changes/
+├── 1484-account-scoped-413.md  # one fragment per PR; removed by the release that folds it
+└── 1490-fragment-notes.md
 docs/changelog/
-├── unreleased.md             # opens with "# Unreleased"; every PR writes here
+├── unreleased.md             # opens with "# Unreleased"; the fold point, read together with .changes/
 ├── 2.83.1.md                 # opens with "# 2.83.1 — 2026-11-28"
 ├── 2.83.0.md
 └── …
@@ -36,7 +40,7 @@ docs/changelog/
 
 All notable changes are documented under [`docs/changelog/`](docs/changelog/), one file per
 release; this file is the index, highest version first. New entries go in
-[`docs/changelog/unreleased.md`](docs/changelog/unreleased.md).
+[`.changes/`](.changes/), one file per pull request.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -53,6 +57,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A version that was superseded before it was tagged says so on its row and omits only the `[vX.Y.Z][X.Y.Z]` link and its definition, because that link would 404. Its `<a id>` stays.
 - Rows run in descending SemVer, link definitions in ascending SemVer. A maintenance release (`2.83.2` cut after `2.84.0`) sits between `2.84.0` and `2.83.1` in both lists, not at the top or the bottom.
 
+## 🧩 Fragments — one file per change
+**A PR adds `.changes/<issue>-<slug>.md`; the release folds every fragment under its heading and `git rm`s it.** Tools read `unreleased.md` + `.changes/*` as one Unreleased section, so every other rule here is unchanged.
+
+| Rule | Fails when |
+|---|---|
+| A fragment is the block it would have been: one Keep a Changelog heading (`### Added` … `### Security`), a blank line, its bullets | a fragment with a free-form heading is silently dropped by the fold — refuse it, never skip it |
+| Name: `<issue-or-PR>-<slug>.md`, directly under `.changes/`, no subdirectory, no leading dot, not a symlink | the fold globs one name and the check another |
+| Fold order: headings in Keep a Changelog order; files in natural order (`99-a.md` before `1484-b.md`) | two releases of the same fragments read differently |
+| The release folds the **blob git indexes** for each fragment, then `git rm`s exactly those, refusing one changed since | an edit made mid-release vanishes; a removed note isn't recoverable from `HEAD` |
+| CI refuses a PR that changes shipped source with no fragment; a `no-changelog` label opts out a change no user sees | a user-visible fix ships with no note |
+| The refusal names the fix: `git diff --name-only origin/main -- 'packages/*/src'`, then add `.changes/<issue>-<slug>.md`, or `gh pr edit --add-label no-changelog` | the agent guesses what "missing changelog" wants |
+| A pre-push hook runs the changelog rules (~1 s); the missing-fragment rule only prints a notice there — a mid-work branch owes it once it is a PR, and the label isn't readable locally | about one PR run in four was red in CI on changelog rules (As of 2026-11) |
+
+Why: two open PRs each adding a line to a shared `[Unreleased]` conflicted, and every merge forced the rest to rebase.
+
 ## ✍️ What an entry carries
 Group entries under Keep a Changelog's types: `### Added` · `### Changed` · `### Deprecated` · `### Removed` · `### Fixed` · `### Security`.
 
@@ -65,9 +84,8 @@ Group entries under Keep a Changelog's types: `### Added` · `### Changed` · `#
 | Tests that pin it | "Pinned by `test/unit/routing/account-scoped.test.ts`" |
 | Spec file it updated | "Spec: `docs/idea/05-routing-and-failover.md`" |
 
+`.changes/557-account-scoped-413.md`:
 ```markdown
-# Unreleased
-
 ### Fixed
 
 - <What the operator now sees, in their words> (#NNN). Before: <old behaviour>. Prod YYYY-MM-DD: <count / log line / row that proved it>. Pinned by `<test path>`. Spec: `<spec path>`.
@@ -86,6 +104,7 @@ Every item is a refusal or a guarantee a real implementation must meet, and a te
 | Area | Requirement | Fails when |
 |---|---|---|
 | Validate first | semver shape; `unreleased.md` opens with `# Unreleased`; the index has its Unreleased row; `X.Y.Z.md` and its row both absent (fresh) or both present (rerun). Any other state → refuse, nothing written | a refused bump has already touched a file |
+| Fragments | every `.changes/*.md` parses (allowed heading, valid name, regular file) **before** any file moves; folded from the git-indexed blob; removed with `git rm` only after install, refusing one edited since the fold | a bad fragment is skipped and its note is lost |
 | Stage → verify → install | build the whole proposed tree in a staging dir; run the offline `bin/verify-version vX.Y.Z` against it; only then install. Install atomically — temp file in the target's directory + `mv` — and on **any** failure (disk full included) restore every original already replaced | a missing older release file or a full disk leaves a half-written index |
 | Rerun | the same version twice → byte-identical tree | a rerun duplicates a row or a definition |
 | Symlinks | refuse a symlinked write target **and** any symlinked parent, `docs/` and `docs/changelog/` included | a write follows a link out of the repo |
@@ -116,6 +135,7 @@ Run it in `bin/check`, and in the release workflow before a single layer is buil
 |---|---|
 | `docs/changelog/unreleased.md` missing, or line 1 ≠ `# Unreleased` | `bin/bump` would refuse on release day |
 | no Unreleased row in the index | new entries have no visible home |
+| a `.changes/` file with no allowed heading, a subdirectory, or a symlink | the fold would drop or misplace it |
 | the version the tree reports is not listed | a release whose notes nobody can find |
 | a listed file is missing, listed twice, or opens with another version | the index lies |
 | a file in `docs/changelog/` is not listed | the notes are orphaned |
@@ -138,16 +158,16 @@ Every step is bound by the checklist above.
 | Situation | Do |
 |---|---|
 | A tool owns the file (changesets, release-please, semantic-release) | **Don't hand-split it**: the next release overwrites your work. Configure the tool (output path, or let GitHub Releases hold the notes), or leave it alone |
-| changesets | it already does the per-file part: each PR adds a `.changeset/*.md`, so parallel PRs don't collide |
+| changesets | it already does the per-file part: each PR adds a `.changeset/*.md`, so parallel PRs don't collide — the same shape as `.changes/` |
 | Hand-maintained file | the index rule applies |
 
 ## 🐝 Agents
 | Rule | Shape |
 |---|---|
-| **The coordinator writes the entry** | workers don't touch `unreleased.md`; the coordinator adds one entry per slice when it commits by path → [../ai-agents/hive-mind.md](../ai-agents/hive-mind.md) |
+| **The coordinator writes the fragment** | workers don't touch `.changes/`; the coordinator adds one fragment per PR when it commits by path → [../ai-agents/hive-mind.md](../ai-agents/hive-mind.md) |
 | One PR, one entry per behaviour | not one per commit, not one per agent |
-| Read before you write | read `unreleased.md` and fold into an existing entry when the same behaviour moved twice in the cycle |
-| Resolving conflicts in `unreleased.md` | keep both bullets, never pick a side. Locally, `docs/changelog/unreleased.md merge=union` in `.gitattributes` does this automatically; GitHub's conflict check ignores it |
+| Read before you write | read `.changes/` and `unreleased.md`; when the same behaviour moved twice in the cycle, edit the existing fragment instead of adding a second |
+| Still on a shared pending file | keep both bullets on a conflict, never pick a side; `docs/changelog/unreleased.md merge=union` in `.gitattributes` does it locally, GitHub's conflict check ignores it. Move to fragments |
 | Releases | `bin/bump` + review of the new `X.Y.Z.md` + `bin/check` + PR + tag on the merged commit. An agent never tags from an unmerged branch |
 
 ## 🔗 Related
@@ -155,3 +175,4 @@ Every step is bound by the checklist above.
 - One command per ritual → [../developer-experience/dx-scripts.md](../developer-experience/dx-scripts.md)
 - The release gate in CI → [../developer-experience/ai-first-cicd.md](../developer-experience/ai-first-cicd.md)
 - No legacy paths, replaced completely → [shipping-doctrine.md](shipping-doctrine.md)
+- What semver covers, the major window, publishing from CI → [release-stability.md](release-stability.md)

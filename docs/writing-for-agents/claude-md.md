@@ -4,7 +4,7 @@
 
 ## What goes in it
 - **Project structure** — directory tree, purpose of each folder.
-- **Tech stack** — with versions.
+- **Tech stack** — what each piece is and its non-obvious constraint. Versions live in pin files (`.tool-versions`, `package.json`, lockfile) and a command that reads them, never in prose → [facts-as-commands.md](facts-as-commands.md).
 - **All runnable commands** — exact CLI, not descriptions.
 - **Architecture decisions** — "business logic in `src/services/`, controllers are thin."
 - **Auth model & roles.**
@@ -47,6 +47,29 @@ It's read every turn, and two different limits cut it. Neither implies the other
 - **Never widen the loader's floor to fit your page** — it is the budget every session on the smallest context window runs on.
 
 See [compressed-config.md](compressed-config.md) for how to compress without losing signal.
+
+## ⚖️ A byte cap a script enforces
+An authoring ceiling in bytes, per file kind, red in the gate — never one a loader truncates first, so pick it under any floor that [binds](#two-ceilings--know-which-one-binds). `As of 2026-12`, one agent-built framework holds:
+
+| File | Cap | Enforced by |
+|---|---|---|
+| root `CLAUDE.md` | 16 KB | `bun run scripts/claude-md-size.ts` in the gate — red with an `OVERSIZE` code |
+| each package `CLAUDE.md` | 24 KB, or a per-file pin with a reason | same script |
+| a slash command file (`.claude/commands/*.md`) | 16 KB | same script — every invocation reads it whole |
+
+What leaves when a file hits its cap:
+
+| Cut | Goes to | Leaves behind |
+|---|---|---|
+| reasoning, decision history, "why we stopped doing X" | `docs/history/<topic>.md`, headed **"Nothing here is a current fact"** — every current fact is a command in the root fact table | the rule, plus a link |
+| a rule's long form from a package file | `docs/history/<package>-<topic>.md`, verbatim | **a one-line rule**, marked (e.g. `†`) — the package file wins where they differ |
+| incident narrative from a slash command | `docs/history/<command>.md`: a table, one row per rule → the incident that caused it | the rule alone |
+
+- **Never cut the rule itself** — only its prose. An agent obeys the line in the file it loaded, not the history page it didn't.
+- **The rule → incident table** stops a later edit "simplifying away" a rule that reads arbitrary: `never bare git remote -v` → a remote cloned by CI embeds a token and prints it. Rows are append-only.
+- A history page is never quoted as current state; facts → [facts-as-commands.md](facts-as-commands.md).
+
+Budget tests for the agent's other standing context (tool schemas, skill catalog): [context-budget.md](../ai-agents/context-budget.md#the-three-standing-costs).
 
 ## Keep it small — index, don't inline
 The root file is a **router, not an encyclopedia.** Put the always-needed rules + exact commands inline; for everything deep, **point at where it lives** so the agent loads it *only when relevant*. `CLAUDE.md` is read every turn; `docs/` is read on demand — that split is what keeps it lean ([planning-and-docs](planning-and-docs.md)).
@@ -190,7 +213,7 @@ A mature root `CLAUDE.md` in this house style, in this order — each section ea
 | 2 | Coding rules | fail fast · simplicity · surgical · verifiable done · proactive · [how to say no](behavioral-rules.md#-proactive--but-about-the-problem-not-the-diff) |
 | 3 | Project | what the product is, what it optimizes for, the doctrine decisions that outrank instinct |
 | 4 | Monorepo table | one row per app/package: path · what · stack |
-| 5 | Stack | runtime, framework, DB, queue — with the non-obvious constraint on each |
+| 5 | Stack | runtime, framework, DB, queue — with the non-obvious constraint on each; versions as commands, not numbers ([facts-as-commands](facts-as-commands.md#-the-fact-table)) |
 | 6 | The loop | the exact inner-loop and full-gate commands, and which to prefer |
 | 7 | Commands | copy-pasteable, grouped by scope (root · per workspace · DB · infra) |
 | 8 | Code patterns | layering, where SQL lives, DI, file-size limit |

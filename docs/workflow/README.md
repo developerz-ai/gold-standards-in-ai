@@ -13,7 +13,9 @@ How work moves from **idea → plan → issues/milestones → autonomous PRs →
 | [opportunistic-improvement.md](opportunistic-improvement.md) | 🎯 Take the opportunity a paid cost opens — fold in what has a switch back and a gate, file the rest |
 | [data-risk-ladder.md](data-risk-ladder.md) | 🪜 Stop writers, prove zero writes, back up, restore-test, switch — never lose data, fix forward |
 | [decision-records.md](decision-records.md) | 🧭 One record per one-way door — rejected options written down so agents stop re-proposing them |
-| [changelog.md](changelog.md) | 📜 Keep a Changelog + SemVer — `CHANGELOG.md` becomes an index past ~500 lines, `bin/bump` / `bin/verify-version` contract, entries in the same PR |
+| [changelog.md](changelog.md) | 📜 Keep a Changelog + SemVer — `CHANGELOG.md` becomes an index past ~500 lines, `bin/bump` / `bin/verify-version` contract, a per-PR fragment folded at release |
+| [release-stability.md](release-stability.md) | 📦 Semver as a promise a script keeps — for code others install: covered surface, one major per 90 days, deprecate first, publish only from CI over OIDC |
+| [project-health.md](project-health.md) | 🩺 Project health — a signal · command · healthy table, three verdicts per row, "cannot tell" never filed or read as green; maintainer runbooks and their Never lists |
 
 ## The loop
 The execution layer is [Planner → Worker → Reviewer](../ai-agents/orchestration.md): the **plan** (see `planx` in [project-kickoff.md](project-kickoff.md)) is what a Planner produces and a Worker consumes, and the docs are written the way an agent reads them ([../writing-for-agents/planning-and-docs.md](../writing-for-agents/planning-and-docs.md)). Decouple **author** from **executor**: one agent (or human) writes the plan, another implements it — with zero shared context beyond the files on disk.

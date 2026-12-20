@@ -60,7 +60,7 @@ For a brand-new project, capture the idea as a tight spec the agent can execute 
 |---|---|
 | Commands the agent runs | Architecture decisions + WHY |
 | Patterns to follow | API documentation |
-| Tech stack versions | Onboarding guides |
+| Tech stack — versions by the command that reads the pin file, never in prose ([facts as commands](facts-as-commands.md)) | Onboarding guides |
 | Testing strategy | Design docs, decision records |
 
 `CLAUDE.md` is read every conversation; `docs/` only when relevant. That split keeps `CLAUDE.md` lean.
@@ -95,7 +95,7 @@ Same info, 80% fewer tokens. Rules: lead with the answer · file paths over desc
 
 ## <a name="docs-decay"></a>Docs decay — write for the next session
 - **Write for the next action, not posterity.** "Stripe webhook → `src/payments/stripe_webhook.ts`" earns its tokens; "comprehensive payments overview" is a liability.
-- **Date load-bearing claims.** `As of 2026-06` beats `currently`.
+- **Date load-bearing claims.** `As of 2026-06` beats `currently`. Better still, name the command that answers it → [facts as commands](facts-as-commands.md).
 - **Gap statements rot fastest.** "We haven't done X" is wrong the day someone does. Prefer "When you do X, follow `path/to/pattern.ts`".
 - **Delete > update** when in doubt. A wrong doc costs more than a missing one.
 

@@ -47,7 +47,7 @@ export const storage   = env.S3_ENDPOINT ? s3Driver(env) : localDriver(".data/fi
 
 - **The default is a real implementation, not a stub.** It passes the same conformance suite as the remote driver.
 - **A declared tier the environment cannot supply refuses the boot.** Config asks for `shared` cache and `REDIS_URL` is unset → exit with a typed error, never a silent in-process fallback.
-- **Config keys accepted and ignored are a gate, not a habit.** A CI script that refuses any config leaf with no reader in source. One framework shipped twelve dead keys before the gate existed.
+- **Config keys accepted and ignored are a gate, not a habit.** A CI script that refuses any config leaf with no reader in source. One framework shipped twelve dead keys before the gate existed → [declared, never wired](../writing-for-agents/guards-and-gotchas.md#-declared-never-wired--refuse-a-config-key-with-no-reader).
 - Dev engine ≠ prod engine traps → [../architecture/data-and-scale.md](../architecture/data-and-scale.md#-your-dev-engine-is-not-your-prod-engine).
 
 ## 🧪 One conformance suite per seam

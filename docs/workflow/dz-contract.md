@@ -151,6 +151,51 @@ process.exit(errors.length ? 1 : 0);
 
 **Observe it red** before trusting it: plant an over-cap brief, rename `## Rows`, add a `TODO(setup)` line, set `version: 2` — each must print its own line and exit 1 ([../writing-for-agents/guards-and-gotchas.md](../writing-for-agents/guards-and-gotchas.md)).
 
+## Who decides — the governance page
+
+The policy says what the bot **can** do; a signed `GOVERNANCE.md` at the repo root says who **decides** — for contributors, who meet the bot, not the owner. Dated (`As of <date>`), signed by the owner at the foot, changed only by PR. As of 2026-12, from one bot-maintained framework whose owner looks in once or twice a year.
+
+| Who | Decides | Where it is enforced |
+|---|---|---|
+| **owner** | the design axioms, what the project is for, repo and registry settings, this page | `CLAUDE.md`; a change to who decides or to continuity is the owner's to merge |
+| **maintainer bot** | triage, review, fixes, merges, whether a week's merges are worth a release, a breaking change inside the stability window | `.dz/maintainer/maintainer.yml` |
+| **CI** | whether a change is shippable | the required check on `main`'s ruleset — name the command that reads it (`gh api repos/<owner>/<repo>/rulesets`), and name who bypasses it (admin) |
+
+**What the bot may not do** — each line a policy key or a ruleset, never prose alone:
+
+| May not | Pinned by |
+|---|---|
+| **Decline a request except by quoting `triage.non_goals`** — each entry a design axiom, in the words the bot quotes. That list is its only out-of-scope answer | `triage.non_goals` — a request outside it is triaged, never refused on taste |
+| Merge an outside contributor's change to CI, release or publish automation (`.github/`, `scripts/release*`) | a `non_goals` entry naming those paths; "outside" = the platform's read of real repo permission, never `author_association` |
+| Decide a security report, a licence question or a contributor agreement | the platform's hardcoded asks — they reach the owner whatever `escalate.ask_before_acting` lists |
+| Publish from anywhere but the release workflow | the registry's trusted publishing (OIDC) from one environment; no long-lived publish token exists to misuse |
+
+```yaml
+triage:
+  # The design axioms, in the words the bot quotes when it declines.
+  # This list is the ONLY thing that lets it decline a request as out of scope.
+  non_goals:
+    - Postgres only — no other database
+    - No plugin API — an app wraps a primitive instead
+    - Outside contributors' changes to CI, release or publish automation (.github/, scripts/release*) — members maintain that pipeline
+escalate:
+  ask_before_acting: []   # an owner's ruling, dated in a comment beside it — empty means the bot's call
+```
+
+**Continuity** — the section a contributor reads before depending on the project:
+
+| If | Then |
+|---|---|
+| **the bot stops** | nothing published changes; the gate still runs on any clone (`bin/check`); issues and PRs wait for the owner. The bot cannot report its own absence — a watcher off its platform does ([cadence](project-health.md#-cadence)) |
+| **the owner stops** | the owner names a successor in writing, on this page, by PR. Until one is named, the licence and the fork are the continuity — the gate travels with the code |
+| no successor named yet | say so: `Successor: _not yet named._` — an honest gap, not an omission |
+
+| Rule | Fails when |
+|---|---|
+| Every "the bot may" line maps to a policy key, every "CI decides" line to a ruleset read by a command | the page promises a protection the repo does not have |
+| A ruling that changes the policy is dated in a comment beside the key it set | the next reader re-litigates a decision the owner already made |
+| The signature names who signed and how (an owner, or the bot on the owner's explicit instruction) | the page reads as policy nobody committed to |
+
 ## What the policy cannot express yet
 
 Write these in prose where the agent reads them — not as invented keys, which the parser refuses.
@@ -165,4 +210,4 @@ Write these in prose where the agent reads them — not as invented keys, which 
 
 ---
 
-**Related:** [bug-sweep.md](bug-sweep.md) — the scheduled sweep a checkup brief drives · [project-from-zero.md](project-from-zero.md) — `.dz/` lands with the agent tooling · [../ai-agents/untrusted-input.md](../ai-agents/untrusted-input.md) — repo config is executable surface
+**Related:** [bug-sweep.md](bug-sweep.md) — the scheduled sweep a checkup brief drives · [project-health.md](project-health.md) — the row table a health brief's `## Rows` point at · [project-from-zero.md](project-from-zero.md) — `.dz/` lands with the agent tooling · [../ai-agents/untrusted-input.md](../ai-agents/untrusted-input.md) — repo config is executable surface
