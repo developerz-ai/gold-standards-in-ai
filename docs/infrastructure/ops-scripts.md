@@ -66,8 +66,8 @@ A payload that can cut the way back to a box (firewall lock, SSH hardening, a ne
 
 | Step | Where | Rule |
 |---|---|---|
-| 1. Refuse if a change is already pending | payload | one lockout-risk change in flight per box |
-| 2. Snapshot what the revert restores | payload | refuse when there is nothing to snapshot — never overwrite the last good copy |
+| 1. **Claim** the change under the host lock: write a fresh change id to `pending` | payload | refuse if one exists — claimed **before** any snapshot or revert script is written, so two runs never share one |
+| 2. Snapshot what the revert restores, under `<dir>/<id>/` | payload | refuse when there is nothing to snapshot — never overwrite the last good copy |
 | 3. Write a self-contained revert script | payload | no dependency on the repo, the network or the session |
 | 4. Arm a timer (10 min) that runs it | payload | `systemd-run --on-active=10min` — survives the session dying |
 | 5. Apply the change to **live** state only | payload | what boots (persisted rules, boot units) is untouched — a reboot loads the last proven config |
@@ -75,24 +75,28 @@ A payload that can cut the way back to a box (firewall lock, SSH hardening, a ne
 | 7. Disarm claims the pending change, then publishes for boot | payload | no pending change = the revert already won → red, publish nothing |
 | 8. Disarm fails 3× (10 s apart) | verb | report "reverts, or already has" — the box heals itself |
 
-Revert and disarm race for one `pending` marker under one lock; whoever removes it wins, the loser does nothing.
+Revert and disarm race for one `pending` marker under one lock, and each removes it **only if it still holds their change id** — whoever removes it wins, the loser does nothing. A late disarm or an old timer can never consume a newer change's marker.
 
 ```bash
-# payload side — the essential shape
-deadman_arm() {      # <name> <minutes> <revert-script>
-  local unit="deadman-$1" dir="/var/lib/deadman/$1"
+# payload side — the essential shape; every step names the change id it owns
+deadman_claim() {    # <name> → prints a fresh change id (step 1, before any snapshot)
+  local dir="/var/lib/deadman/$1" id; id="$(date +%s%N)-$$"
   mkdir -p "$dir"
-  flock "$dir/lock" sh -c "[ ! -e '$dir/pending' ] && touch '$dir/pending'" \
-    || die "$unit: a change is pending or reverting"
-  systemctl reset-failed "$unit.service" "$unit.timer" 2>/dev/null || true
-  systemd-run --quiet --unit="$unit" --on-active="${2}min" \
-    flock "$dir/lock" sh -c "rm '$dir/pending' 2>/dev/null && sh '$3'" \
-    || { rm -f "$dir/pending"; die "could not arm $unit"; }
+  flock "$dir/lock" sh -c "[ ! -e '$dir/pending' ] && echo '$id' > '$dir/pending'" \
+    || die "deadman-$1: a change is pending or reverting"
+  echo "$id"
 }
-deadman_disarm() {   # from a NEW session only
-  local unit="deadman-$1" dir="/var/lib/deadman/$1"
-  flock "$dir/lock" sh -c "rm '$dir/pending'" 2>/dev/null \
-    || die "$unit: nothing pending — the revert already ran; publish nothing"
+owns() { echo "[ \"\$(cat '$1/pending' 2>/dev/null)\" = '$2' ] && rm '$1/pending'"; }
+deadman_arm() {      # <name> <id> <minutes> <revert-script>
+  local dir="/var/lib/deadman/$1" unit="deadman-$1-$2"
+  systemd-run --quiet --unit="$unit" --on-active="${3}min" \
+    flock "$dir/lock" sh -c "$(owns "$dir" "$2") && sh '$4'" \
+    || { flock "$dir/lock" sh -c "$(owns "$dir" "$2")"; die "could not arm $unit"; }
+}
+deadman_disarm() {   # <name> <id> — from a NEW session only
+  local dir="/var/lib/deadman/$1" unit="deadman-$1-$2"
+  flock "$dir/lock" sh -c "$(owns "$dir" "$2")" \
+    || die "$unit: not pending — the revert already ran; publish nothing"
   systemctl stop "$unit.timer" 2>/dev/null || true
   echo "deadman_disarmed=$unit"
 }
@@ -101,10 +105,10 @@ deadman_disarm() {   # from a NEW session only
 | Edge | Rule |
 |---|---|
 | Timer fires while disarm waits | the revert holds the lock and removes `pending`; disarm then fails red |
-| Disarm wins | the timer may still fire; the revert finds no `pending` and does nothing |
+| Disarm wins | the timer may still fire; the revert finds no `pending` (or another change's id) and does nothing |
 | A revert is running when the next change starts | step 1 waits on the same lock — never snapshot while a revert restores |
-| A fired switch leaves its unit loaded | `reset-failed` before reusing the unit name, or `systemd-run` refuses it |
-| `systemd-run` fails | clear `pending`, or every later change is refused |
+| Same-name retry after a revert | new change id, new unit name — the old timer and a late disarm both fail the id check |
+| `systemd-run` fails | clear `pending` if it still holds this id, or every later change is refused |
 | Boot config | published only after `deadman_disarmed=` |
 
 ```ts
@@ -112,7 +116,7 @@ deadman_disarm() {   # from a NEW session only
 const res = await run(server, payload, env);
 if (res.exitCode !== 0) return fail("left armed: any dead-man it armed reverts this run");
 for (let attempt = 1; attempt <= 3; attempt++) {
-  const d = await run(server, payload, env, { args: ["--disarm"] });
+  const d = await run(server, payload, env, { args: ["--disarm", res.changeId] }); // the id the payload printed
   if (d.exitCode === 0 && d.stdout.includes("deadman_disarmed=")) return ok();
   await sleep(10_000);
 }

@@ -83,7 +83,7 @@ E_DB_DRIFT: schema differs from migrations
 
 ## 🚦 The gate refuses a bad fix
 
-`fix` is checked as code, on every string literal at a `fix:` site in shipped source. A `${…}` counts as unknown, never as a command.
+`fix` is checked as code at **every** `fix:` site in shipped source: a string literal is parsed as a command; a `cmd("…", {…})` call must name a registered template and pass args matching its schema; **any other expression is refused**. A `${…}` counts as unknown, never as a command.
 
 | ❌ Refused `fix` | ✅ Accepted |
 |---|---|

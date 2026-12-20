@@ -60,6 +60,8 @@ groups:
             or absent(kube_deployment_status_replicas_available)
             or absent(kube_cronjob_created)
             or absent(kube_node_status_condition{condition="Ready"})
+            # absent() only sees total loss; one deployment losing its series while another still exports:
+            or (kube_deployment_created unless on (namespace, deployment) kube_deployment_spec_replicas)
         for: 15m
         labels: { severity: critical, tier: page }
 ```
@@ -198,8 +200,9 @@ sum by (instance) (pg_stat_activity_count) / max by (instance) (pg_settings_max_
   for: 1h
   labels: { severity: critical, tier: page }
 
-- alert: BackupRunFailed           # a failed run, even if the next one succeeds
-  expr: max by (namespace, job_name) (kube_job_status_failed{job_name=~".+-backup-[0-9]+"}) > 0
+- alert: BackupRunFailed           # a Job that ended Failed, even if the next run succeeds
+  # the Job's terminal Failed condition — not kube_job_status_failed, which counts a pod a retry then fixed
+  expr: max by (namespace, job_name) (kube_job_failed{condition="true", job_name=~".+-backup-[0-9]+"}) > 0
   labels: { severity: warning, tier: ticket }
 ```
 

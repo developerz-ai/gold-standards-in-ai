@@ -45,6 +45,8 @@ What migrate does, in order:
 
 **The stamp is the completion marker — written only after the drift check passes.** Written earlier, a role under a hook-blind applier reads a current stamp and ledger, turns ready, and serves a build the drift check is about to reject.
 
+**A retained hash serves only inside the skew window** — the newest stamp entry and its declared predecessor. An older build found in the history is a rollback: it waits unready until **its own** migrate run re-stamps it as newest, so a destructive-rollback refusal lands before it serves.
+
 ## ⏳ A role over a schema that is behind
 
 **Live, not ready; bounded wait; then a coded exit.** One boot read, two facts: is this build's schema hash in the stamp (migrate finished, drift check included), and is every migration this build ships in the ledger.
