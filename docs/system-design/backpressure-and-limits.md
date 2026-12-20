@@ -21,8 +21,10 @@
 Three numbers and one answer: `maxConcurrent`, `maxQueued`, and a typed refusal (`overloaded`, mapped to `503` + `Retry-After` → [api-contracts.md](../architecture/api-contracts.md)).
 
 ```ts
-export function flightGate(limits: { maxConcurrent: number; maxQueued: number }) {
-  if (!(limits.maxConcurrent >= 1) || !(limits.maxQueued >= 0)) throw new Error("gate limits must be finite");
+export function flightGate({ maxConcurrent, maxQueued }: { maxConcurrent: number; maxQueued: number }) {
+  // integers only: NaN wedges the gate, Infinity silently removes the bound
+  if (!Number.isSafeInteger(maxConcurrent) || maxConcurrent < 1 || !Number.isSafeInteger(maxQueued) || maxQueued < 0)
+    throw new Error("gate limits: integers, maxConcurrent >= 1, maxQueued >= 0");
   let active = 0;
   const waiters: Array<() => void> = [];
   const release = () => {
@@ -30,12 +32,25 @@ export function flightGate(limits: { maxConcurrent: number; maxQueued: number })
     if (next) next();            // hand the slot over: active stays the same
     else active -= 1;
   };
-  return async function run<T>(work: () => Promise<T>): Promise<T> {
-    if (active >= limits.maxConcurrent) {
-      if (waiters.length >= limits.maxQueued) throw new OverloadedError("gate"); // refuse, never grow
-      await new Promise<void>((go) => waiters.push(go));
-    } else active += 1;
-    try { return await work(); } finally { release(); }
+  return async function run<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted();
+    if (active < maxConcurrent) active += 1;
+    else {
+      if (waiters.length >= maxQueued) throw new OverloadedError("gate"); // refuse, never grow
+      await new Promise<void>((admit, reject) => {
+        const leave = () => {                  // gave up while queued: no slot was taken
+          waiters.splice(waiters.indexOf(go), 1);
+          reject(signal?.reason);
+        };
+        const go = () => { signal?.removeEventListener("abort", leave); admit(); };
+        waiters.push(go);
+        signal?.addEventListener("abort", leave, { once: true });
+      });
+    }
+    try {
+      signal?.throwIfAborted();                // aborted between hand-over and start: release, never run
+      return await work();
+    } finally { release(); }
   };
 }
 ```
@@ -44,8 +59,8 @@ export function flightGate(limits: { maxConcurrent: number; maxQueued: number })
 |---|---|
 | The slot is **handed over** on release, not decremented and re-acquired | decrement-first lets a caller arriving in the same tick past the ceiling while the waiter's continuation is still a queued microtask — the pool goes over its bound under exactly the load it exists for |
 | Past `maxQueued` → refuse | an unbounded queue converts a load spike into a memory fault and answers it minutes late |
-| Limits validated at **construction** | `active < NaN` is always false → the gate wedges instead of failing |
-| A queued wait takes an `AbortSignal` | a caller that gave up leaves the queue instead of holding a place |
+| Limits validated at **construction** as integers | `active < NaN` is always false → the gate wedges; `maxQueued: Infinity` passes a `>= 0` check and is the unbounded queue again |
+| A queued wait takes an `AbortSignal`; re-checked before `work()` starts | a caller that gave up leaves the queue instead of holding a place, and a timed-out request never starts work nobody will read |
 | `queued` is exported as a gauge | a count that never falls back to 0 is a leak |
 
 ### Size by the resource, not the request
@@ -129,8 +144,10 @@ Read time from the store (`TIME` in Redis), not from the caller — client clock
 ### Token bucket in Redis — one atomic script
 
 ```lua
--- KEYS[1] bucket; ARGV cap, refill/s, cost, now_ms
-local cap, rate, cost, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4])
+-- KEYS[1] bucket; ARGV cap, refill/s, cost. Time comes from the store, never the caller.
+local cap, rate, cost = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local t = redis.call('TIME')
+local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
 local held = redis.call('HMGET', KEYS[1], 't', 'l')
 local tokens, last = cap, now
 if held[1] then tokens, last = tonumber(held[1]), tonumber(held[2]) end
@@ -147,7 +164,8 @@ return { string.format('%.17g', tokens), allowed and 1 or 0 }
 | Refill + spend + expire in **one** script | read-then-write from the app races across replicas |
 | Key **expires when it would be full again** | a missing key answers exactly as a full one → the store bounds itself, no purge job |
 | Tokens returned as a **string** | Redis truncates a Lua number reply to an integer — 0.5 left is not 0 |
-| `last` only moves forward | replicas share no clock |
+| `now` from `redis.call('TIME')`, not an `ARGV` | a caller clock ahead refills a bucket another replica just emptied. Needs effect replication (default since Redis 5, the only mode in 7). A caller-supplied `now` is the common copy of this script — and the trap |
+| `last` only moves forward | a failover can promote a primary whose clock is behind |
 | Refill of 0 refused before the script | a key that never refills is never expired |
 | Redis, not a Postgres row, for hot keys | one NAT or one tenant serialises every request on a row lock → [../stack/databases.md](../stack/databases.md) |
 
@@ -155,7 +173,7 @@ return { string.format('%.17g', tokens), allowed and 1 or 0 }
 
 ### Nested buckets — size the outer from the inner
 
-Outer bucket per API key (every path), then an inner bucket per caller per route. Spend the outer first.
+Outer bucket per API key (every path), then an inner bucket per caller per route. Check **both in one atomic step** and debit **both only when both allow** — one store script over both keys. Debiting the outer on an inner refusal lets a runaway poll loop, already refused at its own route, drain the key and refuse the caller's starts (seen shipped: "a refusal by a route bucket still spends one token here").
 
 | Rule | Worked numbers (one ingestion API, `As of 2026-12`) |
 |---|---|
@@ -292,6 +310,7 @@ Re-enabling something disabled for repeated failure (days, not ms): `wait = 2^cl
 | `GET` count, then `SET` in the app for a limiter | one atomic store script |
 | Rate-limit store down → every route 500 | degrade to per-process buckets on connection errors only, logged |
 | Outer key bucket smaller than the sum of its route buckets | outer ≥ Σ inner + headroom |
+| Outer debited, then the route bucket refuses | check both atomically; debit both only on admission |
 | `retries: 3` as the only retry bound | + a per-dependency retry budget ≤ 20% of calls |
 | A new backoff helper in this package | import the one; a shape check refuses a second |
 | `Math.min(max, jittered)` | clamp, then jitter |

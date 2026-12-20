@@ -81,7 +81,7 @@ where task = $1 and last_fired_at < $2
 returning task;                                   -- no row = someone already fired it: enqueue nothing
 ```
 
-Old leader's late fire → zero rows → no-op. Add an occurrence-scoped idempotency key on the enqueued job as a second belt across deploys. General fencing → [outbox-and-delivery.md](outbox-and-delivery.md).
+Old leader's late fire → zero rows → no-op. **The watermark is monotonic, so catch-up fires each task's occurrences oldest first** — fire 10:01 before a delayed 10:00 and 10:00 is rejected though nobody ran it. Every occurrence must run and order cannot be guaranteed → claim a unique `(task, occurrence)` row in the enqueue transaction instead of a watermark. Add an occurrence-scoped idempotency key on the enqueued job as a second belt across deploys. General fencing → [outbox-and-delivery.md](outbox-and-delivery.md).
 
 ### Standby behaviour
 
@@ -97,11 +97,20 @@ Old leader's late fire → zero rows → no-op. Add an occurrence-scoped idempot
 ```ts
 const MIGRATE_LOCK = 4919202607n;
 const deadline = Date.now() + 60_000;
-while (!(await conn.one`select pg_try_advisory_lock(${MIGRATE_LOCK}) as ok`).ok) {
-  if (Date.now() > deadline) throw new DeployError("MIGRATE_CONCURRENT"); // fail the deploy
-  await sleep(500);
+const left = () => Math.max(0, deadline - Date.now());
+const conn = await withTimeout(pool.reserve(), left());           // connect is bounded too
+try {
+  while (!(await withTimeout(conn.one`select pg_try_advisory_lock(${MIGRATE_LOCK}) as ok`, left())).ok) {
+    if (left() === 0) throw new DeployError("MIGRATE_CONCURRENT"); // fail the deploy
+    await sleep(Math.min(500, left()));
+  }
+} catch (err) {
+  await conn.close();   // a stalled session must not linger holding — or later taking — the lock
+  throw err;
 }
 ```
+
+`withTimeout` rejects once the remaining budget is spent — a stalled connection never reaches the deadline check otherwise.
 
 On a dedicated connection (pool pinned to `max: 1`). Blocking `pg_advisory_lock` has no timeout — a wedged predecessor hangs the deploy instead of failing it.
 
@@ -124,8 +133,9 @@ A standby lags. A user who writes then reloads must not see the old value.
 |---|---|
 | Plain reads go to the standby; every write and every transaction to the primary | one client facade decides per statement |
 | **A write pins the rest of the request to the primary** | the request scope flips on the first write |
-| **The write's position crosses requests** | after the write, read `pg_current_wal_lsn()`; send it as a cookie / header |
+| **The write's position crosses requests** | after the commit, read `pg_current_wal_insert_lsn()` on the primary — not `pg_current_wal_lsn()`, which under `synchronous_commit = off` can trail an acknowledged commit; send it as a cookie / header |
 | Next request reads the standby only once it replayed past that position | `select pg_last_wal_replay_lsn() >= $1::pg_lsn`; false → primary |
+| A position from another WAL history is void | after a failover / promotion the timeline changed: carry the timeline id with the LSN, ignore a mismatched cookie, read the primary |
 | Standby failing → breaker back to primary | e.g. 3 failures / 10 s |
 | Test against a real standby | a single-node test proves none of the above |
 

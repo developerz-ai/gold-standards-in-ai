@@ -26,7 +26,7 @@ create table jobs (
 -- the due scan, predicate spelled exactly as the claim spells it
 create index jobs_due_idx on jobs (queue, run_at)
   where state in ('ready', 'delayed', 'suspended');
--- the lapsed-lease scan
+-- the lapsed-lease scan: bounded by rows IN FLIGHT, not by backlog (visible_at is not a key)
 create index jobs_running_idx on jobs (queue, run_at) where state = 'running';
 -- idempotency over the LIVE states only
 create unique index jobs_idem_live_idx
@@ -81,13 +81,14 @@ returning j.id, j.name, j.state, j.attempt, j.claims, j.payload;
 |---|---|
 | `for update skip locked` | N workers take disjoint batches; a row another worker holds is skipped, never waited on. No advisory locks, no coordinator |
 | pick + `update … from` in one CTE | lock and mark in **one round trip** — no window where a row is locked but unmarked, no second statement to lose |
-| one `lateral` per queue, per kind | the claim SEEKS. A single `state in (…) or (state = 'running' and …)` under `queue = any(…)` reads and sorts every due row — cost grows with the backlog |
+| one `lateral` per queue, per kind | the due arm SEEKS. A single `state in (…) or (state = 'running' and …)` under `queue = any(…)` reads and sorts every due row — cost grows with the backlog |
 | lapsed arm instead of a reaper | `visible_at <= now()` re-takes a dead worker's row on the next claim. Nothing to schedule, nothing to fail |
+| the lapsed arm's cost | NOT a seek: `visible_at` is kept out of every index ([HOT](#-heartbeats-stay-hot)), so with every lease healthy the arm walks **all `running` rows of the queue** to find none — every claim, even at `limit 1`. O(in-flight), not O(backlog); bounded by the fleet's concurrency (workers × slots). Unmeasured As of 2026-12 — fine at hundreds in flight; at tens of thousands, benchmark it or move lapse detection to a periodic sweep |
 | burial in the same update | a lease that lapses on the final attempt goes `dead` here — a job that kills its worker ends after `max_attempts` claims, never loops forever |
 | `now()` | the **database's** clock decides every lease; a skewed worker can neither steal nor hold one |
 | outer `limit` | rows locked but dropped by it stay locked until the statement ends; claim in autocommit so that is milliseconds |
 
-Same shape outside a dedicated queue — a reminder sweep that must mail each row once across concurrent runs: `select … where stamped_at is null for update skip locked` then `update … set stamped_at = now()` in one transaction, side effects enqueued after commit. Claim-and-stamp is the pattern; the job table is one instance of it.
+Same shape outside a dedicated queue — a reminder sweep that must mail each row once across concurrent runs: `select … where stamped_at is null for update skip locked`, `update … set stamped_at = now()`, **and insert the mail's job or outbox row — all in one transaction**. Enqueue after commit instead and a crash between the two leaves the row stamped, excluded from every later sweep, mail never sent → [outbox-and-delivery.md](outbox-and-delivery.md#-transactional-outbox--the-commit-is-the-enqueue). Claim-and-stamp is the pattern; the job table is one instance of it.
 
 ## 🔒 Fenced acks
 
@@ -187,6 +188,8 @@ select … where exists (select 1 from moved);
 | Rule | Detail |
 |---|---|
 | fire + watermark in one statement | two nodes that both believe they lead enqueue the occurrence once |
+| fire occurrences in ascending order, from the **durable** watermark | the fence is monotonic: an occurrence is refused once a later one committed. Safe only because a later one is fired after the earlier — a node that fires tick 12 before tick 11 (out of order, or from an in-memory start past the watermark) silently suppresses 11 under `run-all` |
+| every job carries an occurrence-scoped idempotency key (`<task>:<occurrence>`) | absorbs a re-fire while the first job is live; the watermark covers the rest, since the partial index frees the key once the job is done |
 | leader election is a liveness tool, not the correctness fence | election itself → [replicas-and-singletons.md](replicas-and-singletons.md) |
 | a cron task only enqueues | work in a task body is a job without retries, steps or a fence |
 | missed ticks decided against the durable watermark | `skip` / `run-once` / `run-all` bounded — never "whatever was in memory" |
@@ -222,7 +225,7 @@ Measured, As of 2026-10/11:
 | Wrong | Right |
 |---|---|
 | `select … for update skip locked`, then a second `update` round trip | one CTE: pick and mark in one statement |
-| one claim with `or` across states under `queue = any(…)` | one `lateral` seek per queue per state set; assert no sort under the lock |
+| one claim with `or` across states under `queue = any(…)` | one `lateral` per queue per state set; assert no sort under the lock; know the lapsed arm scans in-flight rows |
 | a reaper cron that resets stuck `running` rows | `visible_at` is the lease; the claim's lapsed arm re-takes or buries |
 | `attempt++` in the failure handler | increment at claim — a crash that never reaches the handler still counts |
 | `update jobs set state = 'done' where id = $1` | fenced on `state`, `claimed_by`, `claims`; zero rows = lease lost |

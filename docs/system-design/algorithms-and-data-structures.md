@@ -61,7 +61,7 @@
 | Structure | The trick | Reach for it when | Don't when | Owner |
 |---|---|---|---|---|
 | Hybrid search + RRF | fuse full-text and vector rankings **by rank**, not score | user-typed queries over docs/tickets/code | the corpus is short labels — full-text alone | [below](#-hybrid-search-with-reciprocal-rank-fusion) |
-| Filtered hnsw widening | iterative scan, or `ef_search` scaled to what the filter keeps | a tenant/metadata filter on a shared vector index | one tenant per table | [below](#-hybrid-search-with-reciprocal-rank-fusion) |
+| Filtered hnsw widening | `ef_search` sized from filter selectivity, iterative scan, exact fallback for a tiny tenant | a tenant/metadata filter on a shared vector index | one tenant per table | [below](#filtered-hnsw-size-the-scan-by-selectivity) |
 | Signed, scoped keyset cursor | HMAC over `(scope, key tuple, id)` | any paginated read | — offset is never the answer | [below](#-keyset-cursors-signed-and-scoped) |
 | Microtask coalescing + sibling preload | point lookups → one `where id in (…)` | an ORM-style `findById` called per row | the caller can write the join itself — write it | [below](#-automatic-n1-removal) |
 | Trigram + segment-head index | name trigrams + camel/snake boundary heads, delta+varint postings | symbol / identifier search | full-text over prose — Postgres FTS | [below](#-symbol-search-index) |
@@ -128,7 +128,7 @@ create index on chunks using gin (tsv);
 | Ties | common in RRF (two docs swap rank across lists → equal score) → order `score desc, id asc` in **every** store, or dev memory and prod SQL return different pages |
 | Lexical query | each word its own `phraseto_tsquery`, OR-ed, ranked by `ts_rank_cd` — nothing a user typed is query syntax |
 | `k`, `rrfK` | validated finite — a `NaN` makes every fused score `NaN` |
-| Filtered vector read | pgvector filters **after** the index scan: default `ef_search = 40` returns the 40 nearest of the whole table, a tenant holding 0.5% gets ~none → `set local hnsw.iterative_scan = relaxed_order` (pgvector ≥ 0.8) else `set local hnsw.ef_search = clamp(k × 10, 40, 1000)`, inside a read transaction |
+| Filtered vector read | see [Filtered hnsw: size the scan by selectivity](#filtered-hnsw-size-the-scan-by-selectivity) |
 
 ```sql
 -- any-word lexical query: an identifier the parser splits still matches as one phrase
@@ -136,6 +136,28 @@ select string_agg('(' || phraseto_tsquery('english', w)::text || ')', ' | ')::ts
 from regexp_split_to_table($1, '[[:space:]]+') w
 where length(to_tsvector('english', w)) > 0;
 ```
+
+### Filtered hnsw: size the scan by selectivity
+
+Rule: pgvector filters **after** the index scan, so a filtered read sees only the scan's candidates. Expected hits ≈ `candidates × selectivity` — a tenant holding 0.5% of rows gets ~0.5 hits from `ef_search = 100`, ~5 from the 1000 cap. A fixed multiple of `k` is wrong; size from the filter.
+
+| Selectivity `s` (tenant rows ÷ table rows, from a cached count) | Read |
+|---|---|
+| `k / s × 2 ≤ 1000` | `set local hnsw.ef_search = greatest(40, ceil(k / s × 2))` inside the read transaction |
+| pgvector ≥ 0.8 | `set local hnsw.iterative_scan = relaxed_order` — still stops at `hnsw.max_scan_tuples` (default 20 000) → check the row count |
+| `k / s × 2 > 1000`, or fewer than `k` rows came back while the tenant holds ≥ `k` | **exact filtered search** — B-tree on `tenant_id`, distance over the tenant's rows only |
+| a few tenants dominate and stay huge | partial hnsw index or partition per big tenant |
+
+```sql
+-- exact: the planner must not pick hnsw → order by an expression the index cannot serve
+select id, content, embedding <=> $2 as distance
+from chunks
+where tenant_id = $1
+order by (embedding <=> $2) + 0, id
+limit $3;
+```
+
+A tiny tenant is the cheap case for exact search: its row count *is* the cost.
 
 | Query builder | Problem |
 |---|---|
@@ -229,7 +251,7 @@ As of 2026-12. Each has a trigger; none is wired in without it.
 | vector-only RAG | hybrid + RRF; exact codes and ids live in full-text |
 | min-max normalising BM25 and cosine before summing | fuse by rank |
 | `websearch_to_tsquery(question)` | per-word `phraseto_tsquery`, OR-ed |
-| `where tenant_id = $1 order by embedding <=> $2 limit 10` on a shared hnsw index, default settings | widen the scan (`iterative_scan` / `ef_search`) inside the read transaction |
+| `where tenant_id = $1 order by embedding <=> $2 limit 10` on a shared hnsw index, default settings | size the scan from filter selectivity; exact filtered search when the tenant is too small for the scan to reach |
 | base64 cursor of the last row, unsigned | HMAC-signed, scoped to the read, coded error on mismatch |
 | encrypting cursors "for security" | sign; authorize every page |
 | `offset` for "admin only" tables | keyset |

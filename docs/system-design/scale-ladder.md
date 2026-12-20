@@ -34,7 +34,7 @@ The left column is read at boot only. A driver chosen in a request path is a dri
 | Env var | Set | Unset |
 |---|---|---|
 | `DATABASE_URL` | real Postgres | embedded Postgres (PGlite) in a local dir |
-| `NATS_URL` | NATS fan-out + JetStream KV presence | in-process bus — correct at one node |
+| `NATS_URL` | NATS fan-out + JetStream KV presence | in-process bus — correct only while every publisher and subscriber shares one process |
 | `REDIS_URL` | shared cache tier + cross-replica invalidation | in-process tiers only; shared tier absent |
 | `S3_ENDPOINT` | object store | local directory driver |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP export | no-op exporter |
@@ -98,7 +98,7 @@ Footprints are order-of-magnitude, not quotes. `As of 2026-12`.
 | Rung | You run | Footprint | App code change |
 |---|---|---|---|
 | **0 — PaaS, one process** | one web service on a free/hobby plan + managed Postgres | $0 → tens of $/mo | none |
-| **1 — PaaS, roles split** | one service per `ROLE`, managed Postgres + Redis-protocol cache | 2–4 small instances; low hundreds $/mo | none — `ROLE` per service, `REDIS_URL` set |
+| **1 — PaaS, roles split** | one service per `ROLE`, managed Postgres + Redis-protocol cache + a shared bus once `realtime` is its own service | 2–4 small instances; low hundreds $/mo | none — `ROLE` per service, `REDIS_URL` set, `NATS_URL` set when `realtime` splits off |
 | **2 — one box, Compose** | one 6 vCPU / 12 GiB host: Postgres, cache, NATS, every role | one VPS + backups; tens of $/mo | none — compose file, `NATS_URL` set |
 | **3 — Kubernetes** | per-role Deployments + autoscalers, NATS JetStream, shared cache, logical replication | 3 control + 2–3 workers + a DB-tainted node | none — chart values, `REPLICATION_*`, `replicator` enabled |
 | **4 — distributed SQL** | multi-AZ, distributed SQL, JetStream R3, full tracing/metrics | ≥3 DB nodes on top of rung 3 | none intended — see [where it breaks](#-where-the-invariant-breaks) |
@@ -113,7 +113,7 @@ Rung 3b, big data on one box before any cluster: DuckDB on all cores, one memory
 | a second process type | a job must outlive its request, or you have a cron |
 | a shared cache tier | >1 web replica **and** a measured cross-replica miss that costs you → [caching.md](caching.md) |
 | your own box | PaaS bill > a server + the hours to run it, or a platform limit actually blocks you (NATS, an extension, the build) |
-| NATS | >1 `realtime` replica — the in-process bus is correct and free at one node |
+| a shared bus (NATS) | an event crosses a process boundary — the first split of `web`/`worker` from `realtime` (rung 1), or >1 `realtime` replica. The in-process bus is correct and free only inside one process |
 | the `replicator` | you use live queries |
 | a read replica | primary CPU is read-bound and you measured which reads; it doubles the connection arithmetic |
 | Kubernetes | ~3 nodes of real workload, a user-visible deploy gap that costs money, or availability needs a second machine |
@@ -190,6 +190,7 @@ None of these is app code. Each is a rung the platform should pay for on the aut
 | Wrong | Right |
 |---|---|
 | `if (process.env.NATS_URL)` inside a handler | select the driver once at boot; handlers see one interface |
+| Roles split into services, `NATS_URL` unset — `web` publishes into a bus `realtime` never hears | a shared bus from the first process split; a `realtime` role booting without one while other roles run elsewhere refuses the boot |
 | Unset `REDIS_URL` → crash | unset = embedded default; a *declared* tier that cannot be supplied → refuse boot with a typed error |
 | A role-specific Dockerfile | one image, `ROLE` env |
 | Memory driver tested only by unit tests | memory, embedded and real driver run one conformance suite |

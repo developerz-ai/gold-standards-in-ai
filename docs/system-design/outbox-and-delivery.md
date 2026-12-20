@@ -140,12 +140,22 @@ A login that spends a one-time code, a payment send, a write to an external syst
 
 | Rule | Shape |
 |---|---|
-| Write the intent **before** the act (`write_sent`, `login_started`) | the record commits, then the call goes out |
-| Every attempt asks a **guard** first: "did an earlier attempt already spend it?" | read the run's event history before renting the browser / opening the connection |
+| **Acquire** the intent before the act — one unique, fenced insert per `(run, step)` | only the attempt whose insert wins may send; the record commits, then the call goes out |
+| The guard is that insert, **not a read** of the history | read-then-write races: a lapsed lease lets two workers both read "not spent" and both send |
+| A losing insert (0 rows) is "already spent" | the attempt ends in doubt or stops — it never sends |
 | A spent resource ends the run in a **named in-doubt terminal state** | `X_WRITE_IN_DOUBT`, `X_RUN_INTERRUPTED_AFTER_SEND` — a human or a reconciler resolves it |
 | **The requeue never decides to redo** | the queue's retry is for steps that did not spend anything |
 | Classify every failure by **"was the scarce resource spent?"** | not spent → retry freely; spent → stop, wait, or fix offline |
 | `step.run(…, { once: true })` killed after its `started` record → outcome unknown, `fn` ran at most once | that is the correct answer, not a divergence |
+
+```sql
+-- one row per irreversible step; the unique key is the guard, the epoch fences a zombie
+INSERT INTO step_intents (run_id, step, lease_epoch, sent_at)
+SELECT $1, $2, $3, now()
+  FROM runs WHERE id = $1 AND status = 'running' AND lease_epoch = $3   -- still the owner
+ON CONFLICT (run_id, step) DO NOTHING
+RETURNING run_id;                                                       -- 0 rows → spent or fenced: do not send
+```
 
 | Failure | Spent? | Do |
 |---|---|---|
@@ -185,11 +195,12 @@ A durable job is only as durable as what its author left outside a step. Test it
 
 | Test | Does | Red when |
 |---|---|---|
-| **Crash at every boundary** | one clean run, counting effects (row writes, mails, calls out, enqueues); then one run per boundary crossed — after each step write, each settle — killing the worker there and letting a second worker reclaim after the lease; then the same boundary with the write's **answer lost** | any effect count differs from the clean run, naming the effect and the step it follows |
+| **Crash at every boundary** | one clean run, recording **committed effects** (row writes, mails, calls out, enqueues — deduped by their idempotency key, as the provider would) apart from **attempts**; then one run per boundary crossed — after each step write, each settle — killing the worker there and letting a second worker reclaim after the lease; then the same boundary with the write's **answer lost** | a committed effect lands a different number of times than in the clean run (naming the effect and the step it follows), or the run ends outside its allowed terminal states — extra **attempts** alone are never red |
 | **Seeded fault simulation** | N workers, one queue, every driver call interleaved by a seeded picker and faulted: `kill`, `answer-lost`, `lease-lapse`, `duplicate-claim`, `clock-jump` | the app's invariant fails (replay by seed) — or **one seed traces two ways** (each seed runs twice) |
 | **Real locking on** | the uniqueness / lock spec enables the lock the test env disables | the duplicate gets through |
 
-- **A lost answer is at-least-once, never red**: the step landed, the caller heard "no" — no framework can tell those apart. Key the external call.
+- **A lost answer is at-least-once, never red**: the step landed, the caller heard "no" — no framework can tell those apart. Key the external call; the retry shows up as an extra attempt, the key keeps the committed effect at one.
+- Count calls and you fail every correct keyed retry; count committed effects and you catch the unkeyed one.
 - Fake the clock, the RNG and the queue under one owner → [deterministic-simulation.md](deterministic-simulation.md) · [../architecture/testing.md](../architecture/testing.md).
 - The simulator does not cover the real database; run conformance tests on the driver and fault drills on real sockets.
 
@@ -204,7 +215,8 @@ A durable job is only as durable as what its author left outside a step. Test it
 | Payload carries the whole record | `{ orgId }`; worker reads the row |
 | Idempotency key with `Date.now()` or a session id in it | key from the work's identity only |
 | Uniqueness lock declared, key method missing, locks off in test | implement the key; a spec runs with locking on |
-| Retrying a payment / login / external write on redelivery | record intent first; redelivery ends in-doubt |
+| Retrying a payment / login / external write on redelivery | win a unique, fenced intent insert first; redelivery ends in-doubt |
+| Guard = "read the history, then send" | guard = the insert; 0 rows → never send |
 | Reclaim = "heartbeat missing → requeue now" | grace on your own clock, re-check, then move atomically |
 | `UPDATE … SET status = 'done' WHERE id = $1` | CAS on status + epoch; 0 rows → abort |
 | Remove from the source, then push to the destination | push first, remove after; a half-done move leaves a duplicate, never a loss |

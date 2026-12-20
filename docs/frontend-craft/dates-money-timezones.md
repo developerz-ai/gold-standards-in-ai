@@ -100,11 +100,14 @@ type Money = { minor: number; currency: string }; // { minor: 129900, currency: 
 export function formatMoney(m: Money, locale: string): string {
   const fmt = new Intl.NumberFormat(locale, { style: "currency", currency: m.currency });
   const scale = fmt.resolvedOptions().maximumFractionDigits ?? 2; // JPY 0 · EUR 2 · KWD 3
-  return fmt.format(m.minor / 10 ** scale);
+  // Shift the decimal point in the string, never divide a float: exact for every safe integer.
+  const digits = Math.abs(m.minor).toString().padStart(scale + 1, "0");
+  const decimal = scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}` : digits;
+  return fmt.format(`${m.minor < 0 ? "-" : ""}${decimal}` as Intl.StringNumericLiteral);
   // de-DE / EUR → "1.299,00 €"   ·   en-US / USD → "$1,299.00"
 }
 ```
-- **Never `minor / 100`** — the scale is the currency's (ISO 4217): `¥1,299` stored as `1299` would print `¥13`. Where display and booking must agree exactly, store the scale with the amount → [money & ledgers](../system-design/money-and-ledgers.md).
+- **Never `minor / 100`**, never any float division — `Intl` formats a decimal *string* exactly. The scale is the currency's (ISO 4217): `¥1,299` stored as `1299` would print `¥13`. Where display and booking must agree exactly, store the scale with the amount → [money & ledgers](../system-design/money-and-ledgers.md).
 - **Math on `minor` only** (integers); divide by the minor-unit scale solely at format time.
 - `Intl` handles grouping, decimal separators, symbol placement, and currency-specific decimals (JPY shows no cents) — don't reimplement.
 - Multi-currency: store `{ minor, currency }` as a unit; never sum across currencies without an explicit conversion step.

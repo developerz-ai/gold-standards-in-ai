@@ -9,11 +9,11 @@
 | The server is the truth; a client is **never the merge authority** | CRDTs because "it's realtime" |
 | Every frame carries `(epoch, seq)`; a reconnect sends its cursor | refetch everything on every reconnect |
 | Reconnect inside the ring = **delta, zero DB work**; outside = **one bounded snapshot** | replaying the WAL / event log per client — O(history) |
-| A ring miss costs **one shared read per (query, node)** — waiters join the read in flight | one snapshot query per reconnecting client |
+| A ring miss costs **one shared read per (window, node)** — waiters join the read in flight | one snapshot query per reconnecting client |
 | A dropped frame marks the subscriber **gapped** → one `replay-gap` → client re-reads | silently skipping the frame; resending it unbounded |
 | Every subscribe cap is a **reservation taken before the first `await`** | `if (count < max) await subscribe()` |
 | Ordering lane per **subscription / query**, never per socket | one lane per socket behind its slowest snapshot read |
-| Fan-out key = a **≥64-bit hash** of canonical input, derived by the server | 32-bit FNV, or a key the client chooses |
+| Window key = **authority scope + ≥64-bit hash** of canonical input, derived by the server | `name + input` alone, 32-bit FNV, or a key the client chooses |
 | Drain = server sends `reconnect` with a jittered `afterMs` sized from live connections | closing every socket and trusting client backoff |
 | Admission is a **token bucket on the upgrade path**, shedding before any query runs | accepting every upgrade, then falling over in the query path |
 | Live queries declare a `limit`; caps per socket, per tenant, per node | unbounded result sets held per subscriber |
@@ -57,9 +57,11 @@ client → subscribe { qid: <name>, input, cursor }
 server:
   1. reserve sid + caps            (synchronous)
   2. authorize(actor, input)
-  3. cursor null          → snapshot
-     cursor in ring       → patch from ring          (0 DB)
+  3. window = [hash(name, input), tenantOf(actor)]   (server-derived)
+  4. cursor null          → snapshot
+     cursor in ring       → patch from ring          (0 DB; cursor bound to this window)
      cursor out of ring   → snapshot at current pos  (1 bounded query, shared)
+  5. per-subscriber policy pass over the shared rows
 ```
 
 - **Never replay history.** Outside the ring the answer is a fresh snapshot at a current position. Reconnect cost is O(limit), never O(downtime).
@@ -67,7 +69,7 @@ server:
 - **Per-node ring = moving node costs a snapshot.** A client that lands on a node that never served its query takes the snapshot path. The fix is not sticky sessions — it is the shared fill below. Cross-node deltas need an *entity*-keyed window every node fills from the change stream; that is a redesign, not a placement tweak.
 - Changing the fan-out key format invalidates every cursor in flight: one snapshot per subscription for the length of the rolling deploy. Correct, not free — plan it.
 
-## 🫂 One read per (query, node), shared
+## 🫂 One read per (window, node), shared
 
 ```ts
 function fill(entry: QueryEntry): Promise<Window> {
@@ -79,7 +81,8 @@ function fill(entry: QueryEntry): Promise<Window> {
 
 | Rule | Why |
 |---|---|
-| The in-flight read is the dedupe key | 5,000 reconnects onto one popular query = 1 query, not 5,000 |
+| The in-flight read is the dedupe key | 5,000 reconnects onto one popular window = 1 query, not 5,000 |
+| The read runs in the window's tenant context; each subscriber's policy filters the shared rows | the shared read is pre-policy — one read, then one policy pass per subscriber, never one read per subscriber |
 | Clear the slot in `finally`, and only if it is still yours | a read that never settles pins the slot for the life of the process |
 | Bound the read (`limit`, index-backed) and give it a deadline | a shared read that hangs hangs every waiter |
 
@@ -130,13 +133,18 @@ async function subscribe(socket: Socket, sid: string, input: unknown) {
 - A cap refusal is a **typed error** (`X_SUBSCRIPTION_LIMIT`), a load-shedding decision, not a crash.
 - Same shape as any check-then-act limit: [backpressure-and-limits.md](backpressure-and-limits.md).
 
-## 🔑 Fan-out key: 64 bits, server-derived
+## 🔑 Window key: authority scope + 64-bit hash, server-derived
 
 | Rule | Why |
 |---|---|
-| `qid = name + ":" + first 16 hex of SHA-256(canonicalJson(input))` | the key decides **which subscribers share one window** |
+| `queryId = name + ":" + first 16 hex of SHA-256(canonicalJson(input))` | names the read |
+| `windowId = JSON.stringify([queryId, tenantOf(actor)])` — bare `queryId` only for an org-less actor | the window key decides **which subscribers share rows**; two tenants on `listInvoices({})` are two entries, two reads, two rings |
+| tenant comes from the **authenticated actor**, never from input | a client must not pick the tenant it is served from |
+| JSON-encode the pair, never `a + ":" + b` | an org id is app data; a value that can spell a separator can spell someone else's key |
+| same window key scopes the snapshot, the ring and the cursor; a cursor naming another window (same browser, other org) or with a bad signature is a **cold start** — snapshot, never a ring replay | resume must never replay another tenant's ring; a cursor is client data |
+| a row policy still runs per subscriber | the tenant scope is the wall; the policy is not the only thing between tenants |
 | ≥64 bits | 32-bit FNV-1a is ~4×10⁹ values — a collision is found **offline in seconds**; a colliding input passes `authorize` on its own args, then is served **another user's rows** |
-| server derives it from `(name, input)` | a client must never choose its own fan-out key |
+| server derives it from `(name, input, actor)` | a client must never choose its own fan-out key |
 | canonical JSON: keys sorted at every depth, `undefined`-valued keys dropped, typed tokens for dates/bigints/bytes | two spellings of one input must hash equal; two copies of the hasher already disagreed on `undefined` |
 | one derivation, one module | a second copy drifts |
 | unkeyed hash is a sharing key, never stored beside low-entropy secrets | a 64-bit prefix of a known hash is an offline oracle — store a keyed fingerprint |
@@ -209,7 +217,8 @@ Recovery is bounded by **admission**, not the matcher — size the bucket, not t
 |---|---|
 | "Reconnect = resubscribe and refetch everything" | cursor + ring delta; snapshot only on miss |
 | Replay the WAL / event log from the client's position | one bounded snapshot at a current position |
-| A snapshot query per reconnecting client | one shared in-flight read per (query, node) |
+| A snapshot query per reconnecting client | one shared in-flight read per (window, node) |
+| Sharing key = `name + input` | `[hash(name, input), tenant]` — tenant from the actor, same key for snapshot, ring, cursor |
 | `if (subs < max) await add()` | synchronous reservation counting in-flight claims |
 | One ordering lane per socket | lane per subscription / query; empty map when idle |
 | 32-bit hash as the subscription-sharing key | ≥64-bit SHA-256 prefix over canonical JSON, server-derived |

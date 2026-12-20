@@ -64,12 +64,17 @@ services:
     image: postgres:17
     tmpfs: [/var/lib/postgresql/data]
     environment:
+      # test-only credentials; loopback port only
+      # client: TEST_DATABASE_URL=postgres://test:test@127.0.0.1:15432/test
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test   # without it the official image exits on a fresh data dir
+      POSTGRES_DB: test
       POSTGRES_INITDB_ARGS: >-
         --no-sync -c fsync=off -c synchronous_commit=off -c full_page_writes=off
         -c jit=off -c autovacuum=off -c max_connections=400
     ports: ["127.0.0.1:15432:5432"]
     logging: { driver: none }
-    healthcheck: { test: ["CMD", "pg_isready"], interval: 1s, retries: 30 }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "test", "-d", "test"], interval: 1s, retries: 30 }
 ```
 
 | Setting | Why, measured |

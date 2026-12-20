@@ -9,7 +9,7 @@
 | Walk rows committed long ago — a backfill, a one-off sweep | keyset `where (created_at, id) > ($1,$2)` → [data-and-scale.md](../architecture/data-and-scale.md#work-per-run-is-bounded-by-a-constant-not-by-table-size) | — |
 | Incremental re-read where a repeat is harmless (idempotent upsert by key) | `updated_at` watermark **minus a lag** | [Cheap fallback](#-cheap-fallback-watermark-minus-a-lag) |
 | A feed consumers checkpoint against, no loss allowed | capture in the producer's tx → one publisher assigns positions → readers page to a committed head | [The exact feed](#-the-exact-feed-capture-publish-page-to-head) |
-| Live changes over an at-most-once bus | `(producer, seq)` on every message, gap → fresh snapshot | [Gap detection](#-at-most-once-buses-number-every-message) |
+| Live changes over an at-most-once bus | `(producer, seq)` on every message + an idle heartbeat, gap → fresh snapshot | [Gap detection](#-at-most-once-buses-number-every-message) |
 | Pulling from a provider you don't control | cursor advances only over contiguous **proven** coverage | [External sync](#-external-sync-empty-is-a-claim) |
 
 ## ⏱️ A write timestamp is not a commit order
@@ -33,10 +33,12 @@ Proved with two Postgres sessions and synthetic data; a fresh read from the star
 
 | Step | Who | Rule |
 |---|---|---|
-| 1. Capture | the **producer's** transaction | `AFTER INSERT` trigger writes one capture row (ids, tenant, ordinal) — ORM, bulk insert and raw SQL all covered. Rollback = no capture. Payload stays on the source row |
+| 1. Capture | the **producer's** transaction | a trigger on **every mutation the feed promises** (`AFTER INSERT OR UPDATE OR DELETE`) writes one capture row (ids, tenant, op, ordinal) — ORM, bulk and raw SQL all covered. Rollback = no capture |
 | 2. Publish | **one** bounded publisher per tenant | locks the tenant's counter row, takes committed unpublished captures in capture order, assigns positions `head+1…head+n`, advances head — same tx. Producers never touch the counter lock |
 | 3. Read | any consumer | one short snapshot: read head `H` + generation, page `position > cursor and position <= H order by position limit N+1` |
 | 4. Checkpoint | consumer | store the last position it **processed**; never past the first one it skipped |
+
+**Pick the payload contract.** Current-state feed: the capture holds ids only, the consumer reads the row as it is now — an update before the read collapses into one newer state, a delete reads as gone; correct for sync, wrong for an audit trail. Change-log feed: the capture holds the row's **version or an immutable payload** written in the same tx. An insert-only trigger is enough only when the source rows are immutable (an append-only audit table).
 
 Why it works: a late commit is simply captured late and gets the **next** position. Positions `≤ H` are a closed, gap-free prefix — the publisher held the counter lock through commit.
 
@@ -86,14 +88,22 @@ commit;                                                               -- closes 
 
 ## 💸 Cheap fallback: watermark minus a lag
 
-When a consumer re-reading a row is harmless, skip the publisher:
+When a consumer re-reading a row is harmless, skip the publisher. Freeze each sweep's window, keyset-page inside it, advance the durable watermark only after the window is exhausted:
 
 ```sql
+-- sweep start: freeze the window once
+--   $lo = watermark - interval '10 minutes'   (lag > longest writer tx)
+--   $hi = now()
+-- each page; ($after_ts, $after_id) starts at ($lo, nil uuid)
 select * from source
-where updated_at > $watermark - interval '10 minutes'   -- lag > longest writer tx
+where (updated_at, id) > ($after_ts, $after_id)
+  and updated_at <= $hi
 order by updated_at, id
 limit 500;
+-- page shorter than 500 → window exhausted → watermark = $hi
 ```
+
+- **Never page on `updated_at` alone.** 501 rows sharing one timestamp and a `> $watermark` + `limit 500` poll returns the same first 500 forever.
 
 | Holds when | Breaks when |
 |---|---|
@@ -117,8 +127,9 @@ Fire-and-forget pub/sub (core NATS `publish`, Redis pub/sub, UDP) cannot tell "n
 | Side-by-side producers never chain | one per app process — a new one says nothing about the others; a hole inside any one sequence is a gap |
 | Repair = fresh snapshot | tell the subscriber "re-read", never replay a log the bus never kept |
 | Fields optional on the wire | a node reading an older producer detects nothing, rather than reporting false gaps |
+| An idle producer heartbeats its last `seq` | a gap is only visible when a later number arrives — lose the last message before the producer goes quiet and nothing reveals it. A periodic `(producer, last_seq)` beat (or a periodic re-snapshot) bounds how long a trailing loss stays hidden |
 
-**Detection, not delivery.** The sequence makes a loss visible; it does not make the bus reliable. Need delivery → a durable stream or the outbox → [outbox-and-delivery.md](outbox-and-delivery.md). Live fan-out mechanics → [realtime-fanout.md](realtime-fanout.md).
+**Detection, not delivery.** The sequence makes a loss visible — once a later number or a heartbeat arrives; it does not make the bus reliable. Need delivery → a durable stream or the outbox → [outbox-and-delivery.md](outbox-and-delivery.md). Live fan-out mechanics → [realtime-fanout.md](realtime-fanout.md).
 
 ## 🌐 External sync: "empty" is a claim
 
@@ -127,7 +138,8 @@ A provider page that comes back empty or short is **ambiguous**: no data, a prov
 | Rule | Detail |
 |---|---|
 | First empty bounded read **holds** the cursor | record it with a reason (`window_empty`), `succeeded=false`, cursor unchanged |
-| A **confirmed repeat** releases it | a second session reads the exact same window — same account, same dates — and also gets empty → advance. A one-day drift, another account, or the same session is not confirmation |
+| A **confirmed repeat** is the minimum, not proof | a second session reads the exact same window — same account, same dates — and also gets empty. A one-day drift, another account, or the same session is not confirmation. A repeat does not rule out a scope loss that persists across sessions |
+| Release on **independent evidence** | the session proves it can see the account (it is listed, a neighbouring window returns rows) **and** the window is complete (opening and closing balance equal, or a provider total of 0). Without it, advancing on a repeat is an accepted risk — write it down and keep a later reconciliation that re-reads the window |
 | Advance only over **contiguous** coverage | interval finishing beyond a gap is remembered (`completed_ahead`), not crossed; the cursor absorbs it once the gap closes |
 | Verdict from **committed state** | parallel intervals finish in any order; a row's `succeeded` is computed from the committed cursor at write time, never "whatever the last writer said" |
 | A false negative beats a false positive | a covered day reported uncovered costs one more sync; an uncovered day reported covered is a silent stop |
@@ -167,9 +179,9 @@ During a rollout, old and new pods read the same rows and the same bus.
 | "Add a 5-minute delay so in-flight writes land" | a delay is not a visibility fence — fix the ordering, keep delays only as a consumer policy |
 | Ordering a feed by `bigserial` / txid | positions assigned **after** commit, by one publisher under a lock |
 | Plain base64 position as the cursor | signed, versioned, tenant- and generation-bound |
-| Subscriber assumes the bus delivered everything | `(producer, seq)` + gap detector → re-snapshot |
+| Subscriber assumes the bus delivered everything | `(producer, seq)` + gap detector + idle heartbeat → re-snapshot |
 | Gap repaired by replaying "the log" | fresh snapshot; the at-most-once bus kept no log |
-| Empty provider page → advance the cursor | hold; advance on a confirmed repeat of the same window |
+| Empty provider page → advance the cursor | hold; advance on a confirmed repeat **plus** evidence of scope and completeness (balances, totals) |
 | Cursor jumps to the max finished interval | advance over contiguous coverage only; remember the rest |
 | Aggregate verdict = last writer's flag | recompute from committed state at write time |
 | `.all()` / no `limit` on a sync read | explicit limit + cursor, paged to exhaustion, tested past page one |

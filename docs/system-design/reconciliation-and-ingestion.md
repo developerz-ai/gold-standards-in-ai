@@ -57,7 +57,8 @@ validate :valid_status_transition, if: :status_changed?
 
 ```text
 tuple(row)  = provider.identity_fields.map { row[f] }     # e.g. [reference, date, amount_minor]
-group       = rows of the window with equal tuple, in provider order
+group       = rows of the window with equal tuple, oldest first, stable order
+assert complete(group)                                    # whole days, no truncated page — else review
 row.occ     = position of row in its group                # 0, 1, 2 …
 row.key     = sha256(provider ‖ tuple ‖ occ)              # occ folded in only if the provider lists it
 row.key_ver = provider.identity_version                   # positive int; missing → raise, never default
@@ -67,6 +68,7 @@ row.key_ver = provider.identity_version                   # positive int; missin
 |---|---|
 | Tuple is **per provider**, in config | Providers differ in which fields are stable; one global key fits none |
 | Occurrence index over the **whole fetch window**, oldest = 0 | A per-batch index restarts at each batch → the same twin gets two keys across runs |
+| Index only a **complete** collision group | A fetch holding only the second twin numbers it 0 → it dedupes against the first and is lost. Windows cut on whole-day boundaries (the date is in the tuple); a group that may be partial — truncated page, intraday cut, fewer twins than already stored — goes to review, never to index dedupe |
 | Index is opt-in per provider | A provider with a true reference never needs it; folding it in there only adds risk |
 | Version column, never back-filled | A row says which tuple produced its hash; a tuple change cannot silently re-key history into duplicates |
 | No fallback version for a configured provider | A made-up version is exactly the disagreement the column exists to rule out |
@@ -80,7 +82,7 @@ row.key_ver = provider.identity_version                   # positive int; missin
 | Twin re-keyed on a re-fetch | Occurrence identity not preserved when a completed row was reused — the stored index must win over the parsed one |
 | Same movement from two feeds (live list, later statement) | No pairing rule between the feeds — the statement row must fill the stored row's missing fields (running balance), not insert |
 
-**Overlap windows are the norm.** Re-fetch with overlap, let the key absorb repeats. What "the provider returned nothing" means is a coverage question — see [change-feeds.md](change-feeds.md).
+**Overlap windows are the norm.** Re-fetch with overlap in whole days, let the key absorb repeats. What "the provider returned nothing" means is a coverage question — see [change-feeds.md](change-feeds.md).
 
 ### Stream form: one row per key
 
@@ -143,7 +145,9 @@ Money in minor units, never floats — see [money-and-ledgers.md](money-and-ledg
 **Rule: exact, capped, counted.** One payment settling several invoices (or the reverse) is subset-sum — NP-hard in general, cheap with a capped pool.
 
 ```text
-pool  = pool_blocker(anchor) take max_pool=12, largest first
+pool  = pool_blocker(anchor)                         # fetch past the cap to know it was hit
+truncated = pool.capped or |pool| > max_pool
+pool  = pool take max_pool=12, largest first
 if |pool| > max_group_size: LimitHit                 # never a guess
 A, B  = halves of pool
 SA    = all subset sums of A                         # 2^(s/2)
@@ -152,6 +156,7 @@ for a in SA (check deadline after the first):
     for b in SB where lo − a ≤ b ≤ hi − a:           # binary-search the range
         if ++found == 2: return Ambiguous           # → review
         keep (a, b)
+if found == 1 and truncated: return Review         # a dropped item may make a second subset
 return found == 1 ? Unique : None
 ```
 
@@ -160,6 +165,7 @@ return found == 1 ? Unique : None
 | Meet-in-the-middle | `O(2^(s/2) · s)` instead of `2^s` — 12 items → 2×64 half-sums |
 | Sums in 128-bit ints | Up to 12 int64 minor-unit amounts, plus the range bounds, overflow int64 |
 | Stop at 2 solutions | Two subsets that sum right = no evidence for either → review |
+| Truncated pool → review | Target 100, kept `60 + 40`, dropped 13th item 20 → `60 + 20 + 20` also fits; uniqueness over a cut pool proves nothing. Solve anyway — the subset is review evidence |
 | Deadline is a `LimitHit`, never `None` | A found-but-unproven-unique subset is review evidence, never an auto-match |
 | Range `[lo, hi]`, not equality | The same solver serves exact sums and net-of-fee bands |
 

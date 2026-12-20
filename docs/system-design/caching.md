@@ -10,7 +10,7 @@
 | Authorization runs **before** any tier is read | a cached payload served to a caller the policy would refuse |
 | The key carries the read's **authority** — actor by default; tenant or global only by a written declaration | a hand-built key that forgets the tenant |
 | Keys are **generated** from query name + authority + input fingerprint + tags | string concatenation at each call site |
-| The shared-tier namespace includes the **build id** | two versions reading each other's payloads mid-rollout |
+| **Payload** keys include the build id; **invalidation** keys (tag buckets, generations) do not | two versions reading each other's payloads — or a bust on one build missing the other's entries |
 | Invalidation is **declared at the write site** as typed tags | "remember to also bust X" in a file the writer never opens |
 | Every fill is **fenced**: sample the invalidation epoch before `load()`, check it before publishing | a read-through that republishes pre-write rows for a full TTL |
 | Every key has a TTL, **jittered** | identical leases that all expire in the same second |
@@ -62,11 +62,12 @@ cacheKeyFor({
 
 | Key | Shape | Why |
 |---|---|---|
-| namespace | `<prefix>:<buildId>` | `JSON.parse` does not validate — an old pod reading a renamed field gets `undefined` on half the fleet for the length of a rolling deploy |
-| value | `<ns>:c:<key>` | capped (e.g. 1 MiB); larger → blob store, cache the pointer |
-| collection tag bucket | `<ns>:t:{<entity>}` | `{entity}` is a Redis Cluster **hash tag** |
-| row tag bucket | `<ns>:t:{<entity>}:<id>` | same hash tag → same slot as its collection |
-| invalidation generation | `<ns>:g:{<entity>}:r:<id>` · `:c` · `:a` | the fleet-wide fence, see below |
+| value | `<prefix>:<buildId>:c:<key>` | build-scoped: `JSON.parse` does not validate — an old pod reading a renamed field gets `undefined` on half the fleet for the length of a rolling deploy. Capped (e.g. 1 MiB); larger → blob store, cache the pointer |
+| collection tag bucket | `<prefix>:t:{<entity>}` | **shared across builds** — members are full value keys of every build; `{entity}` is a Redis Cluster **hash tag** |
+| row tag bucket | `<prefix>:t:{<entity>}:<id>` | same hash tag → same slot as its collection |
+| invalidation generation | `<prefix>:g:{<entity>}:r:<id>` · `:c` · `:a` | shared across builds — the fleet-wide fence, see below |
+
+**Trap: one namespace for everything.** Putting buckets and generations under `<prefix>:<buildId>` too means a write on build B bumps only B's generations and scans only B's buckets — build A's entries stay stale until TTL for the whole rollout. Scope **payloads** by build; keep **invalidation metadata** build-independent (or bust every active build's namespace).
 
 - **Single-key commands only** — `GET`, `SET … PX`, `PTTL`, `ZADD`, `ZREMRANGEBYSCORE`, `ZSCAN`, `ZREM`, `UNLINK`. No command names two keys → no `CROSSSLOT` → cluster-safe by construction.
 - **A script only where one key needs an atomic read-modify-write** (e.g. grow a bucket's lease, never shrink it), and it declares that one key. Engines that check declared keys (Dragonfly) then need no global-lock fallback.
@@ -84,14 +85,23 @@ t1  write: commit v2 → bust tag → nothing cached yet, nothing cleared
 t2  fill: SET key = v1            ← stale for a full TTL, errors: []
 ```
 
-**Fix: record the invalidation epoch before `load()`, check it before (and after) the write.**
+**Fix: record the invalidation epoch before `load()`; check it before the write and again after it.**
 
 ```ts
-const fence = sampleFence({ key, tags });   // before load
+const fence = await sampleFence({ key, tags });      // before load
 const value = await load();
+if ((await fence.verdict()) !== 'valid') return value; // known stale → never publish
 await tier.set(key, value, ttl);
-if ((await fence.verdict()) !== 'valid') await tier.drop(key);
+if ((await fence.verdict()) !== 'valid') await tier.drop(key); // bust raced the set
+return value;
 ```
+
+| Check | Closes |
+|---|---|
+| before `set` | the common case — a bust that finished during `load()`; nothing stale is ever published |
+| after `set` | the bust that lands between the pre-check and the `set`; without it the stale value lives a full TTL |
+| residual window | between `set` and `drop` a reader can hit the stale value — one round trip, the same order as the commit → fan-out gap every post-commit invalidation already has |
+| need zero window | store the sampled generations in the value envelope and compare them on **every hit** (one extra `GET` per tag per hit) — pay it only where a stale read is a correctness bug, not a freshness one |
 
 | Piece | Rule |
 |---|---|
@@ -156,6 +166,7 @@ export const publishPost = action({
 
 | Wrong | Right |
 |---|---|
+| Tag buckets and generations under the build-id namespace | payloads per build, invalidation keys shared → a bust on B also clears A's entries mid-rollout |
 | Hand-built key `posts:${id}` with no tenant/actor | generated key with authority segment → no cross-tenant leak |
 | Same namespace across builds | build id in the namespace → old pods never read a renamed field as `undefined` mid-rollout |
 | Calling `revalidate()` at nine call sites | declare tags on reads and writes; the graph resolves it — nobody forgets the ninth |

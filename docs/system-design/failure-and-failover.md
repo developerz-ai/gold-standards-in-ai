@@ -195,7 +195,7 @@ function place(sessionKey: string, members: readonly string[]): string | undefin
 
 | | Stateless upstream (each request carries full history) | Stateful upstream (conversation lives behind a session id on one member) |
 |---|---|---|
-| Retry elsewhere | re-send the same request | the other member cannot resume the id |
+| Retry elsewhere | re-send the same request — **only if it is safe to apply twice** (below) | the other member cannot resume the id |
 | Cost | a cold cache, one extra hop | prior turns, unless carried over or re-sent |
 | Binding | recomputed; stickiness is a preference | **stored** — authoritative state, wins over any policy |
 | On failover | transparent | **invalidate the binding** and **say so**: a response header such as `x-session-restart: <reason>` |
@@ -203,6 +203,8 @@ function place(sessionKey: string, members: readonly string[]): string | undefin
 - Stateful placement: rendezvous decides where a **new** session lands; once bound, the stored binding is the truth.
 - **Invalidate, never migrate** a session id to a member that did not create it.
 - A stale session on the **same** member (`session not found`) is recovery in place — evict and replay once — not a failover.
+- **No first byte ≠ not applied.** The connection can drop after the upstream committed. Re-send to another member only when the request is side-effect-free (a read, a completion that only bills), carries an idempotency key every member dedupes against one shared store, or the first attempt is proven not applied (an unstarted verdict: refused before the upstream was reached). Otherwise fail it, or reconcile first → [outbox-and-delivery](outbox-and-delivery.md), [api-contracts](../architecture/api-contracts.md).
+- A re-sent call that only bills still bills twice — record both attempts against the usage ledger.
 - **Never retry after the first byte** on either path. Failover happens only before anything reaches the client.
 - Bound the walk: a max-attempt cap and a deadline ([backpressure-and-limits](backpressure-and-limits.md)).
 
@@ -232,6 +234,7 @@ function place(sessionKey: string, members: readonly string[]): string | undefin
 | hash function swapped in a refactor | golden-vector test pins placement |
 | silent failover of a stateful session | invalidate + response header |
 | retry a stream that already sent bytes | fail it; retries only before the first byte |
+| failover re-sends a payment because no byte came back | side effects re-sent only with a shared idempotency key or proof the first attempt was not applied |
 | "all accounts unavailable" | count, label and name the fix for every rejected member; status follows the soonest-recoverable cause |
 
 ## 🔗 Related

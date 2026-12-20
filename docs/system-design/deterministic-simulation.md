@@ -26,12 +26,22 @@ IEEE-754 does not promise identical results across compilers, CPUs or optimisati
 |---|---|---|
 | world position | Q16.16 in `int32` — envelope ±32,768 units, precision 1/65,536 | conversions are shifts; exact everywhere |
 | multiply | widen to `int64` (Q32.32), shift back with a **named** rounding mode, saturate on narrow | overflow impossible, not merely unlikely |
-| divide | `(int64(a) << 16) / b`, **floor**, not truncate-toward-zero | truncation answers differently for `-x` and `x` |
+| divide | widen to `int64`, scale by 2¹⁶, then `floor_div` — never bare `/` (C, C++, Rust, Go truncate toward zero) | truncation answers differently for `-x` and `x`: `-1 / 3` in Q16.16 → `-21845`, floor is `-21846` |
 | HP, money, resources | `int32` milli-units | exact; damage is integer multiply + floor-divide |
 | percentages | integer ten-thousandths | same |
 | angles | 16-bit binary angle (65,536 per turn) + table `sin`/`cos` | wraparound is free and exact |
 | `sqrt`, `sin`, `atan2` | owned integer implementations | libm differs between libc implementations |
 | byte order | little-endian, declared | a new endianness is a version bump |
+
+```cpp
+int64_t floor_div(int64_t n, int64_t d) {          // d != 0
+  int64_t q = n / d;                              // truncates toward zero
+  return (n % d != 0 && (n < 0) != (d < 0)) ? q - 1 : q;
+}
+fx fx_div(fx a, fx b) {
+  return saturate32(floor_div(int64_t(a) * 65536, b));  // widen before scaling
+}
+```
 
 **Rounding is a design decision.** A floor-rounded unit conversion done once at load, integrated over 48,000 ticks, drifted ≈ 0.73 world units — a unit visibly in the wrong place. Round-to-nearest; prove no tie can occur (walk every residue in a test).
 

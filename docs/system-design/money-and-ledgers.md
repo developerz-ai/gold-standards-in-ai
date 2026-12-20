@@ -79,18 +79,36 @@ Name each piece of state, then its tier. Authority is one tier; the others are c
 
 Get this wrong in a game economy and the result is item/currency duplication ("dupes") — historically the top killer of online-game servers. Same bug in a payments app: double payout.
 
-```sql
--- One move, one transaction, one key. A replay hits the unique key and returns the first result.
-BEGIN;
-INSERT INTO ledger_tx (id, idempotency_key, tenant_id) VALUES ($tx, $key, $tenant);
-INSERT INTO ledger_entry (tx_id, account_id, currency, minor) VALUES
-  ($tx, $from, 'EUR', -5000),
-  ($tx, $to,   'EUR',  5000);
-UPDATE account SET balance_minor = balance_minor - 5000 WHERE id = $from AND tenant_id = $tenant AND balance_minor >= 5000;
--- 0 rows updated → ROLLBACK with a coded refusal (insufficient funds)
-UPDATE account SET balance_minor = balance_minor + 5000 WHERE id = $to AND tenant_id = $tenant;
-COMMIT;
+```ts
+// One move, one transaction, one key. A replay hits the unique key and returns the first result.
+await db.transaction(async (tx) => {
+  await tx.query(
+    "INSERT INTO ledger_tx (id, idempotency_key, tenant_id) VALUES ($1, $2, $3)", [txId, key, tenant]);
+  // Lock both accounts in a fixed order (by id) so two opposite transfers cannot deadlock.
+  for (const id of [from, to].sort()) {
+    await tx.query("SELECT 1 FROM account WHERE id = $1 FOR UPDATE", [id]);
+  }
+  const debit = await tx.query(
+    `UPDATE account SET balance_minor = balance_minor - $1
+      WHERE id = $2 AND tenant_id = $3 AND currency = $4 AND balance_minor >= $1`,
+    [amount, from, tenant, currency]);
+  if (debit.rowCount !== 1) throw new Refusal("INSUFFICIENT_FUNDS_OR_WRONG_ACCOUNT"); // rolls back
+  const credit = await tx.query(
+    `UPDATE account SET balance_minor = balance_minor + $1
+      WHERE id = $2 AND tenant_id = $3 AND currency = $4`,
+    [amount, to, tenant, currency]);
+  if (credit.rowCount !== 1) throw new Refusal("RECIPIENT_NOT_FOUND");                  // rolls back the debit too
+  await tx.query(
+    `INSERT INTO ledger_entry (tx_id, account_id, currency, minor)
+     VALUES ($1, $2, $4, -$5), ($1, $3, $4, $5)`, [txId, from, to, currency, amount]);
+});
 ```
+
+| Check | Bug without it |
+|---|---|
+| **Both** `UPDATE`s must touch exactly one row, else roll back | a recipient in another tenant (or another currency) matches zero rows; the debit commits alone and money vanishes |
+| `tenant_id` and `currency` in both `WHERE`s | a foreign key checks the id only — it accepts another tenant's account |
+| Fixed lock order across accounts | A→B and B→A at once deadlock |
 
 ## 🔒 Lock, re-read, then draw down
 
@@ -133,10 +151,12 @@ estimate → reserve(hold) ──► over budget? → refuse with a code (e.g. B
 |---|---|---|
 | Failed before anything was sent | release the hold | settle a cost |
 | Failed or timed out **after** sending a paid call | settle as **unknown** (`null`) | release it as free — it may have spent |
-| Vendor completed, ledger `settle` throws | log ids + vendor id + amount, **swallow**, return success; the hold stays reserved (over-counted, never under) until reconciled | report failure — the caller re-sends under a fresh key: a second order, a second post |
-| `settle` arrives after the reaper closed the hold | log `settle_late` with the actual for re-booking | drop it |
+| Vendor completed, ledger `settle` throws | keep the hold **and durably record the actual** (a pending-settlement row in its own transaction, retried until booked), then return success | report failure — the caller re-sends under a fresh key: a second order, a second post |
+| `settle` arrives after the reaper closed the hold | write the actual to the same pending-settlement store for re-booking | drop it, or leave it only in a log line |
 | Validate vendor output | **after** settlement | before — malformed output must not skip the booking |
 | Spend-class verbs (send, pay, boost) | gated behind policy; no blind retry | auto-retry in a generic job wrapper |
+
+Trap: "keep the hold, log the actual" is over-counted only while actual ≤ estimate. A charge of 120 against a hold of 100 undercounts by 20 until someone reads the log — and logs rotate. The actual must land somewhere durable that a reconciler drains.
 
 Budgets are envelopes keyed by path (org → project → campaign) and inherited; over the envelope → fit the request or raise the envelope with a recorded reason.
 
@@ -169,7 +189,10 @@ test("any sequence of transfers conserves the total, per currency", () => {
       const before = totalsByCurrency(book);
       for (const op of ops) applyOrRefuse(book, op); // refusals are fine; partial moves are not
       expect(totalsByCurrency(book)).toEqual(before);
-      expect(book.transactions.every((t) => sumMinor(t.entries) === 0n)).toBe(true);
+      for (const t of book.transactions) {
+        // Per currency, per transaction: `+1 EUR, -1 USD` sums to 0 overall and is still unbalanced.
+        for (const subtotal of subtotalsByCurrency(t.entries).values()) expect(subtotal).toBe(0n);
+      }
     }),
   );
 });
@@ -225,7 +248,7 @@ Isolation mechanism belongs in the query or row-level security → [app-security
 | using the row object the caller passed in | `SELECT … FOR UPDATE`, recompute from the locked row, fixed lock order |
 | calling the vendor, then inserting a cost row | reserve → call → settle \| release |
 | releasing the hold when a paid call timed out | settle as unknown — it may have spent |
-| returning an error because the ledger write failed after the vendor succeeded | log for reconciliation, return success, keep the hold |
+| returning an error because the ledger write failed after the vendor succeeded | keep the hold, record the actual durably for a reconciler, return success |
 | "settled" when the home-currency residual is 0 | zero residual in every currency |
 | a nightly job that fixes balances it thinks are wrong | read-only checks that emit codes; humans repair |
 | `Current.tenant` inside a background job | `tenantId` in the job payload, in every query |
