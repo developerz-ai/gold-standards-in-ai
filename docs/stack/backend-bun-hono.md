@@ -83,6 +83,8 @@ app.get("/readyz", async (c) => {
 });
 ```
 
+Fine for one service. Many replicas behind a busy probe → make `/readyz` a **synchronous getter** over state a background loop keeps fresh, and report how many checks are registered — an awaited probe that times out on one slow dependency pulls every replica from the load balancer at once → [readiness reads state](../system-design/scale-ladder.md#-readiness-reads-state-never-awaits-it).
+
 ## 🛑 Graceful shutdown on SIGTERM
 Rolling deploys send `SIGTERM`. Exit clean or drop requests and jobs — and **bound the drain**: an unbounded `await worker.close()` waits for the active job, the orchestrator `SIGKILL`s the pod at its grace period mid-close, and the job is silently re-run by the next pod with no log line saying what died.
 

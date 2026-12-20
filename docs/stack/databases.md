@@ -82,6 +82,7 @@ dragonfly:
 
 ## Production hygiene
 - **Pool through pgcat** on `:6432`; apps never connect directly to the primary.
+  Transaction pooling breaks session state: session advisory locks, `LISTEN` (accepted, delivers nothing) and server-side prepared statements (SQLSTATE `26000`). Leaders and leases are rows → [../system-design/replicas-and-singletons.md](../system-design/replicas-and-singletons.md); a listener gets its own direct session.
 - **Per-app database + role** — one DB and a least-privilege role per app; read-only roles for analytics/agents.
 - **Daily `pg_dump` → R2**, with a weekly restore drill. A backup you've never restored is a hope, not a backup.
 - **Read-only DB access for agents** goes through an audited gateway, never a raw connection string → [../infrastructure/sso-zitadel.md](../infrastructure/sso-zitadel.md).
@@ -110,6 +111,7 @@ where id = (select id from jobs where status = 'pending'
             order by created_at limit 1 for update skip locked)
 returning *;
 ```
+  Leases, fenced acks, HOT heartbeats, idempotency and the wake → [../system-design/postgres-job-queue.md](../system-design/postgres-job-queue.md).
 - Types: `timestamptz` not `timestamp`, `text` not `varchar(n)`, money as integer minor units + currency code, never float (→ [../frontend-craft/dates-money-timezones.md](../frontend-craft/dates-money-timezones.md)). IDs are UUIDv7 generated app-side → [../architecture/data-and-scale.md](../architecture/data-and-scale.md#-your-dev-engine-is-not-your-prod-engine).
 - Lock-safe DDL and deploy ordering → [../architecture/data-and-scale.md](../architecture/data-and-scale.md#-lock-safe-ddl--deploy-ordering).
 

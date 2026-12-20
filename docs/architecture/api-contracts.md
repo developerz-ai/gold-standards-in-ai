@@ -144,6 +144,7 @@ GET /wallets?limit=50&cursor=0192f0c4-7a1e-7c3b-9d2a-5e8f1b6c4a10
 
 - IDs are **UUIDv7** (time-ordered, app-side) → the cursor is the last id; `where id > $cursor order by id limit $limit + 1`. Extra row → `has_next`.
 - Sorting by another column → cursor encodes `(sort_value, id)`, base64url, opaque to the client.
+- A list cursor is **not a change feed** — UUIDv7 is stamped before commit, so a late-committing row lands behind a cursor already past it. "What changed since X" → [change feeds](../system-design/change-feeds.md).
 - `limit` over the max → `400`, never a silent clamp → [data-and-scale.md](data-and-scale.md#work-per-run-is-bounded-by-a-constant-not-by-table-size).
 - No offset, not even for admin tables — they grow, and offset cost tracks corpus size. "Jump to page 40" is a search/filter problem.
 - No `total` by default; a `count(*)` per page is the offset problem in disguise. Add it only behind a measured need.

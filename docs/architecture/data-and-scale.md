@@ -26,6 +26,7 @@ The anti-forgetting mechanism is a **written threshold + an assertion that throw
 A background read's cost must track **change volume, not corpus size**.
 
 - **Keyset, never offset.** `where (created_at, id) > ($1,$2) order by … limit N`.
+  Safe for rows committed long ago (a backfill). **Not a change feed** — a late-committing transaction lands behind the cursor → [../system-design/change-feeds.md](../system-design/change-feeds.md).
 - **Every cross-tenant read carries a `LIMIT` or a time window.** Every fan-out loop carries a cap.
 - **A watermark table is the generic cursor** — one row per sweep, advanced only on success, so a restart resumes instead of recomputing.
 - **A sweep that cannot be exhaustive says so in its header.** "Bounded, best-effort: at most N per tick" is a contract; discovering it at 3am is an incident.
@@ -92,6 +93,7 @@ A migration runs **pre-sync, while old pods still serve**. Two failure modes: a 
 | Add a column/table | migration + code that uses it (tolerates `null` until the backfill's `remaining()` = 0) + backfill | constraint tightening, if any |
 | Drop a column/table | code stops reading **and** writing it | `DROP` migration |
 | Rename a column | **don't** — rename the field in code only: `displayName: text("username")` | — |
+| New value in a stored closed set (enum, message kind, event type) | every **reader** accepts it; no writer emits it | writers emit it → [../system-design/change-feeds.md](../system-design/change-feeds.md#-mixed-version-fleets-closed-sets-take-two-releases) |
 
 - **A `DROP`/`RENAME` in the same PR as the code change breaks the old pods** still serving during the rollout. One path in code at all times; only the schema lags by one deploy.
 - **No dual writes, no "read new, fall back to old"** → [../workflow/shipping-doctrine.md](../workflow/shipping-doctrine.md). The ordering is the safety; a second code path is a shim.
@@ -108,6 +110,7 @@ If local/CI is stock Postgres and production is a distributed SQL engine (Yugaby
 
 ## 🔁 Idempotency & exactly-once-enough
 
+- **A DB write plus a publish is two systems** — use a transactional outbox → [../system-design/outbox-and-delivery.md](../system-design/outbox-and-delivery.md).
 - **Every enqueue carries a deterministic id** built from the domain key, so a redelivery is a no-op. Validate the id at the **single enqueue seam** — never let each producer construct its own queue client (that path also silently drops your default retry options).
 - **Watch the separator.** Many queue systems use `:` in key composition; an id containing one can make a sweep enqueue **zero** jobs, silently. Assert the character set at the seam and lint the shape repo-wide.
 - **Optimistic concurrency on a timestamp column is a trap.** Databases store microseconds; JS `Date` truncates to milliseconds, so `where updated_at = $read` matches **0 rows** and the guarded write silently never fires. Use a version column, or truncate both sides explicitly.
