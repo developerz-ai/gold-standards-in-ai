@@ -119,9 +119,10 @@ bin/check merge parts/*.json --json              # the one required check
 | Each step runnable alone | `--only <step>[,<step>…] --json` pays nothing for the others; a red part reproduces locally with the same flags | a job can't be rerun on a laptop |
 | Shards | a **pure function of the sorted file list** and `n`: round-robin, or longest-first from a **committed** timings file (each file, heaviest first, to the lightest shard) | a per-run timings cache restored in one job and not another splits two ways |
 | Every step present | merge names a step no part ran | a deleted job leaves the gate green |
-| Shards `1..n` exactly once, one `corpusHash` | merge names a missing shard, a duplicate, or two corpora (jobs on different commits) | a shard is skipped and nothing notices |
+| One commit | every part carries the tested commit SHA; merge refuses a part whose SHA is not the one being gated | a rerun on a newer commit, same file names, is merged as if it were one run |
+| Shards `1..n` exactly once, one `corpusHash` | merge names a missing shard, a duplicate, or two corpora | a shard is skipped and nothing notices |
 | Shard files **partition** the corpus | the union hashes to `corpusHash`; a file in two shards or none is named | two shards split by different rules |
-| Floors judged on the **merged sums** | zero-tests floor and coverage floor applied once, to the fold; a shard with an empty slice is not red; shards that carry nothing fold to 0%, never to a skip | one slice can't hold a coverage floor; an all-skipped step passes |
+| Floors judged once, on the merge | test counts are **summed**, then the zero-tests floor; coverage is merged **by source location** (a line is covered if any shard covered it), then the floor; a shard with an empty slice is not red; shards that carry nothing merge to 0%, never to a skip | summing per-shard percentages or totals undercounts; an all-skipped step passes |
 | A skip is written down | config holds `skip: { <step>: "<reason>" }` and a `skipCeiling` per step (e.g. `live: 3` skipped tests) | a step silently drops out; services go missing and tests skip green |
 
 Split only when it pays: if the longest job is a coverage shard, a second runner for another step costs minutes and saves no wall clock → [cheap-cicd](cheap-cicd.md).

@@ -6,9 +6,10 @@
 
 | Measure | How | Gate | Why |
 |---|---|---|---|
-| **Instructions** per bench | `valgrind --tool=cachegrind`, the `I refs` line | **PR gate, ±3%**, affected benches only | the same binary and input give the same count on any shared runner |
+| **Instructions** per bench | `valgrind --tool=cachegrind`, the `I refs` line | **PR gate, ±3%**, affected benches only, under a pinned image and CPU feature profile | same binary, input and CPU features → same count; a library picking a vector or scalar path by CPU changes it |
 | **Allocations** per op | allocation counter around a fixed workload | **PR gate, ±2%** | deterministic; moves when the code moves, not when the runner is busy |
-| **Bytes per item** | bytes/node, bytes/edge, peak anon RSS under a fixed seed | **PR gate, ±2%** | memory growth a timing bench never shows |
+| **Bytes per item** | bytes/node, bytes/edge counted by the code (instrumented), fixed seed | **PR gate, ±2%** | memory growth a timing bench never shows |
+| Peak RSS | kernel's number, fixed seed | **trend** unless the memory policy (transparent huge pages) is pinned | page policy moves it with no code change |
 | **Commands / round trips per op** | a counting client in the test, exact number | **exact assert** in the unit suite | an extra network hop is a design change, not noise |
 | **Wall-clock** throughput, latency | `hyperfine`-style repetitions | **advisory**: PR comment beyond both runs' error bounds + a threshold (5% default); nightly trend, alert at ±10% | runner noise; a red build nobody can reproduce teaches re-running |
 | Profiles | `perf record` + flamegraph, `heaptrack` | on demand (`bin/dev profile <bench>`), never CI | a profile is evidence for a fix, not a verdict |
@@ -17,22 +18,23 @@ As of 2026-12. Tool rows → [toolbox](../system-design/toolbox.md#-performance)
 
 **A green wall-clock check proves nothing about competitors.** It compares the code to its own past; a "faster than X" claim needs a separate, paired benchmark (per-run ratio `ours_i / theirs_i` in the same run cancels host drift) and a date.
 
-## 🔢 Count the operations, assert the number
+## 🔢 Record the operations, assert the trace
 
-**Rule: a hot path's network cost is an exact number in a test.** Count with a wrapping client; assert equality, not `<=`.
+**Rule: a hot path's network cost is an exact command trace in a test.** Inject a recording client; assert the whole trace, not a count of one command, on a fixture with several keys or sets so per-item work shows.
 
 ```ts
-it("an idle two-set sweep costs exactly two script calls", async () => {
-  const redis = countingClient(realRedis);
+it("an idle two-set sweep is exactly two script calls", async () => {
+  const redis = recordingClient(realRedis);
+  const scheduler = new Scheduler({ redis, sets: ["scheduled", "retry"] });
   await scheduler.sweep();              // warm: script load, first-call setup
   redis.reset();
   await scheduler.sweep();
-  expect(redis.calls("EVALSHA")).toBe(2);
-  expect(redis.calls("TIME")).toBe(0);  // the clock rides inside the script, not a separate call
+  expect(redis.trace()).toEqual(["EVALSHA", "EVALSHA"]); // no TIME, no GET: the clock rides inside the script
+  expect(redis.roundTrips()).toBe(2);
 });
 ```
 
-Real catch: a clock-skew fix read server time with a standalone `TIME` call per sweep, and idle throughput regressed. The exact-count test named it; the fix moved `TIME` into the existing script call — same correctness, two calls again.
+Real catch: a clock-skew fix read server time with a standalone `TIME` call per sweep, and idle throughput regressed. The exact-trace test named it; the fix moved `TIME` into the existing script call — same correctness, two calls again.
 
 | Rule | Fails when |
 |---|---|
@@ -85,7 +87,7 @@ The gate that holds it, as a build error:
 | Wrong | Right |
 |---|---|
 | Wall-clock bench as a required check | instruction / allocation count gates; wall-clock is advisory |
-| `expect(calls).toBeLessThanOrEqual(3)` | `toBe(3)` — a drop is news too; update the number on purpose |
+| `expect(calls).toBeLessThanOrEqual(3)`, or one command's count | the whole trace with `toEqual` — a drop is news too; update it on purpose |
 | Re-baseline in the same commit as the slowdown, no reason | baseline change in a PR that says why |
 | Stub the feature to stay under budget | raise by the measured amount, `measured:` + `why:` |
 | Raise the budget "for headroom" | the number is a measurement; headroom hides the next regression |

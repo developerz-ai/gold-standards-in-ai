@@ -66,32 +66,46 @@ A payload that can cut the way back to a box (firewall lock, SSH hardening, a ne
 
 | Step | Where | Rule |
 |---|---|---|
-| 1. Refuse if a switch is already armed or reverting | payload | one lockout-risk change in flight per box |
+| 1. Refuse if a change is already pending | payload | one lockout-risk change in flight per box |
 | 2. Snapshot what the revert restores | payload | refuse when there is nothing to snapshot — never overwrite the last good copy |
 | 3. Write a self-contained revert script | payload | no dependency on the repo, the network or the session |
 | 4. Arm a timer (10 min) that runs it | payload | `systemd-run --on-active=10min` — survives the session dying |
 | 5. Apply the change to **live** state only | payload | what boots (persisted rules, boot units) is untouched — a reboot loads the last proven config |
 | 6. Open a **new, non-multiplexed** SSH session, run `--disarm` | verb | the new session is the proof; a reused control socket proves nothing |
-| 7. Disarm verifies the timer is gone, then publishes for boot | payload | never optimistic: "stop" that failed while the timer lives is a red result |
-| 8. Disarm fails 3× (10 s apart) | verb | report "will revert" — the box heals itself |
+| 7. Disarm claims the pending change, then publishes for boot | payload | no pending change = the revert already won → red, publish nothing |
+| 8. Disarm fails 3× (10 s apart) | verb | report "reverts, or already has" — the box heals itself |
+
+Revert and disarm race for one `pending` marker under one lock; whoever removes it wins, the loser does nothing.
 
 ```bash
-# payload side — scripts/lib/sh/lib.sh
-deadman_arm() {      # <name> <minutes> <revert-command>
-  local unit; unit=$(deadman_unit "$1")
-  deadman_armed "$1" && die "dead-man $unit already armed — another change is in flight"
-  systemctl is-active -q "$unit.service" && die "dead-man $unit is reverting right now — re-run after"
-  systemctl reset-failed "$unit.service" "$unit.timer" 2>/dev/null || true   # a fired switch leaves its unit loaded
-  systemd-run --quiet --unit="$unit" --on-active="${2}min" /bin/sh -c "$3" || die "could not arm dead-man $unit"
-  echo "deadman=$unit:${2}min"
+# payload side — the essential shape
+deadman_arm() {      # <name> <minutes> <revert-script>
+  local unit="deadman-$1" dir="/var/lib/deadman/$1"
+  mkdir -p "$dir"
+  flock "$dir/lock" sh -c "[ ! -e '$dir/pending' ] && touch '$dir/pending'" \
+    || die "$unit: a change is pending or reverting"
+  systemctl reset-failed "$unit.service" "$unit.timer" 2>/dev/null || true
+  systemd-run --quiet --unit="$unit" --on-active="${2}min" \
+    flock "$dir/lock" sh -c "rm '$dir/pending' 2>/dev/null && sh '$3'" \
+    || { rm -f "$dir/pending"; die "could not arm $unit"; }
 }
-deadman_disarm() {   # idempotent, never optimistic
-  local unit; unit=$(deadman_unit "$1")
+deadman_disarm() {   # from a NEW session only
+  local unit="deadman-$1" dir="/var/lib/deadman/$1"
+  flock "$dir/lock" sh -c "rm '$dir/pending'" 2>/dev/null \
+    || die "$unit: nothing pending — the revert already ran; publish nothing"
   systemctl stop "$unit.timer" 2>/dev/null || true
-  deadman_armed "$1" && die "could not disarm dead-man $unit — it is STILL armed and will revert"
   echo "deadman_disarmed=$unit"
 }
 ```
+
+| Edge | Rule |
+|---|---|
+| Timer fires while disarm waits | the revert holds the lock and removes `pending`; disarm then fails red |
+| Disarm wins | the timer may still fire; the revert finds no `pending` and does nothing |
+| A revert is running when the next change starts | step 1 waits on the same lock — never snapshot while a revert restores |
+| A fired switch leaves its unit loaded | `reset-failed` before reusing the unit name, or `systemd-run` refuses it |
+| `systemd-run` fails | clear `pending`, or every later change is refused |
+| Boot config | published only after `deadman_disarmed=` |
 
 ```ts
 // verb side — run the payload, then disarm from a NEW session (no ControlMaster reuse)
@@ -102,7 +116,7 @@ for (let attempt = 1; attempt <= 3; attempt++) {
   if (d.exitCode === 0 && d.stdout.includes("deadman_disarmed=")) return ok();
   await sleep(10_000);
 }
-return fail(`could not disarm ${server.id} from a new session: it will revert this change`);
+return fail(`could not disarm ${server.id} from a new session: it reverts, or already has`);
 ```
 
 - A first-boot bootstrap may run the hardening step with `--no-deadman` — nothing comes back to disarm it. Say so in the payload's header.

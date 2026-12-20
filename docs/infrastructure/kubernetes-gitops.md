@@ -116,20 +116,20 @@ As of 2026-12. A payments service crashed its workers on a shared-cache switch t
 | every Deployment behind the ingress rolls with no zero-endpoint gap — no `Recreate`, `replicas: 2`+ ([runtime contract](#-workload-runtime-contract)); backends derived from the IngressRoutes, so a new app is covered without editing the test | a Service with no Ready endpoint answers `503` for the whole roll |
 
 ```ts
-/** CronJob name -> fields it still lacks. Only shrinks. */
+/** "<namespace>/<name>" -> fields it still lacks. Only shrinks. */
 const MISSING: Record<string, Field[]> = {};
 
 test("each sets every field, unless MISSING owes it", () => {
   const lacking = cronJobs.flatMap((c) =>
-    FIELDS.filter((f) => c.values[f] === undefined && !MISSING[c.name]?.includes(f))
-      .map((f) => `${c.file} ${c.name}: ${f}`));
+    FIELDS.filter((f) => c.values[f] === undefined && !MISSING[`${c.namespace}/${c.name}`]?.includes(f))
+      .map((f) => `${c.file} ${c.namespace}/${c.name}: ${f}`));
   expect(lacking).toEqual([]);
 });
 
 test("MISSING holds no stale entry", () => { /* a listed field that is now set fails */ });
 ```
 
-- **Existing violations go in a `MISSING` list that only shrinks** — the test lands green on day one, new violations fail, each fix deletes its entry; a stale entry fails too.
+- **Existing violations go in a `MISSING` list that only shrinks** — the test lands green on day one, new violations fail, each fix deletes its entry; a stale entry fails too. Key entries by `<namespace>/<name>` — a bare name lets one exemption hide the same gap on a same-named job elsewhere.
 - **The test asserts it sees what it guards** (a known name, a minimum count) — a glob that matches nothing passes vacuously.
 - As of 2026-11, 10 of 18 live CronJobs had no `activeDeadlineSeconds` and 17 no `startingDeadlineSeconds` when the invariant landed.
 

@@ -73,7 +73,7 @@ E_DB_DRIFT: schema differs from migrations
 | Surface | Shape |
 |---|---|
 | Terminal / dev overlay | the strings above; an overlay adds a copy button and the docs link, never rewords them |
-| HTTP | RFC 9457 problem+json: `type` = `docs`, `status` from the transport's map, plus `code`, `cause`, `fix`, `retry`, `request_id` as extension members |
+| HTTP | the one error body, `{ "error": { code, message, fields, request_id } }` → [api-contracts](api-contracts.md#-one-error-body); `cause`, `fix`, `retry`, `docs` ride inside `error` as additive fields. Status from the transport's map. Never a second wire shape |
 | MCP | `isError` tool result whose first text block is the terminal rendering; `meta` as `structuredContent` |
 | `--json` / `explain` | the object above; `app errors explain E_DB_DRIFT --json` also locates a throw site |
 
@@ -106,7 +106,7 @@ E_DB_DRIFT: schema differs from migrations
 - **The docs page's `Fix` column runs through the same resolver as the source.** The page an agent is sent to is where an unrunnable fix (`app db query …` when `db` has no `query`) does the most harm.
 - **Gate scripts emit coded errors with fixes too.** Repo-only codes never ship; their row on the docs page is the whole answer, and an undocumented one fails as `E_GATE_CODE_UNDOCUMENTED`.
 - **Cut a ratchet, never a flag day.** When the prose-fix rule landed, 987 fix lines were prose (as of 2026-10). Pin the count per package; it may only fall → [ratchet](../writing-for-agents/guards-and-gotchas.md#-dont-weaken-the-gate--a-ratchet-not-a-rule).
-- **A fix built at runtime** (`fix: input.fix`) has no literal to judge. Its author owns it; keep those rare.
+- **A fix is never runtime text.** `fix: input.fix` gives the scanner nothing to judge, yet HTTP and MCP would still present it as runnable. A dynamic fix is a **registered command template with structured args** (`fix: cmd("jobs.retry", { id })`), quoted at render. Free text from input or a dependency goes in `cause` or `meta`, as advice, never in `fix`.
 
 Guard text in general follows the same rule → [guards](../writing-for-agents/guards-and-gotchas.md#custom-lint-guards--institutional-memory-that-executes) · CI output is a prompt → [ai-first-cicd](../developer-experience/ai-first-cicd.md#5-failures-must-be-readable-by-the-agent-that-caused-them).
 
@@ -155,7 +155,7 @@ An error crossing a provider boundary also carries what the caller **does**: `ad
 | `retry: true` on everything | a class per code; unknown → `terminal` |
 | a status hardcoded in a domain package | the transport's map owns it |
 | a new code without a docs row | `new-error-code`, never a hand edit |
-| a fix interpolating a user-supplied value raw | quote it through the shell-arg helper |
+| a fix interpolating a user-supplied value raw | a registered command template; args quoted at render |
 | rewording the message for the overlay | the same strings, every surface |
 
 ---

@@ -28,7 +28,7 @@ As of 2026-12.
 | Helm | `helm.sh/hook: pre-install,pre-upgrade,pre-rollback` Job | no Deployment changes until the Job succeeds; `--wait --timeout 15m` | release fails; old pods keep serving |
 | Argo CD | the same Job as `argocd.argoproj.io/hook: PreSync` (or `Sync` + `sync-wave: "-1"`) | the wave order | sync fails before any role rolls |
 | hook-blind applier (`kubectl apply`, some GitOps tools) | an ordinary Job named `<release>-migrate-<hash of image + migrate config + chart version>` — a new image is a new Job | the roles waiting unready, `maxUnavailable: 0` keeping old pods serving | old pods keep serving; roles exit coded at the deadline |
-| Compose | step 1: `docker compose run --rm migrate` | every service: `depends_on: { migrate: { condition: service_completed_successfully } }` | the deploy stops at the failed step |
+| Compose | the `migrate` service, started by `docker compose up` — the one gate; no separate `run --rm migrate` step, which `up` would repeat | every service: `depends_on: { migrate: { condition: service_completed_successfully } }` | `up` starts no dependent service |
 | PaaS | the release phase, `ROLE=migrate` | the platform | the previous release keeps serving |
 
 - **The Job is not optional for hook-blind appliers.** A chart that only declares hooks runs *no* migrate under an applier that ignores them — the roles' wait-then-refuse is the only thing left standing.
@@ -38,13 +38,16 @@ What migrate does, in order:
 
 | Step | Refuses with |
 |---|---|
-| framework/platform tables, one transaction, under a migration advisory lock; then the build's schema hash onto the stamp | `SCHEMA_FAILED` |
+| framework/platform tables, one transaction, under a migration advisory lock | `SCHEMA_FAILED` |
 | the app's migrations through its ledger, same lock, bounded lock wait (60 s) | `MIGRATE_CONCURRENT`, `LOCK_TIMEOUT`, `MIGRATION_CONFLICT`, `ROLLBACK_DESTRUCTIVE` |
 | the live schema against the ledger just written | `SCHEMA_DRIFT` — non-zero exit, the deploy does not roll on |
+| **last**: the build's schema hash onto the stamp | — |
+
+**The stamp is the completion marker — written only after the drift check passes.** Written earlier, a role under a hook-blind applier reads a current stamp and ledger, turns ready, and serves a build the drift check is about to reject.
 
 ## ⏳ A role over a schema that is behind
 
-**Live, not ready; bounded wait; then a coded exit.** One boot read, two facts: is this build's schema hash in the stamp, and is every migration this build ships in the ledger.
+**Live, not ready; bounded wait; then a coded exit.** One boot read, two facts: is this build's schema hash in the stamp (migrate finished, drift check included), and is every migration this build ships in the ledger.
 
 | The role finds | It |
 |---|---|
@@ -52,7 +55,8 @@ What migrate does, in order:
 | either behind | waits, re-reading on backoff (1 s, capped 15 s); logs one `schema waiting` line and one `schema applied` line; `/livez` 200, `/readyz` 503 — the orchestrator sees a live pod that is not ready, never a restart loop |
 | still behind at the deadline | exits with `SCHEMA_UNAPPLIED` / `APP_MIGRATIONS_UNAPPLIED` and `waitedMs`; `SIGTERM` mid-wait ends it as a drain |
 | a database that never answers | ends at the remaining deadline with the last verdict, or `DB_UNAVAILABLE` if no read answered |
-| a stamp from a newer major | exits at once — no migrate of this build is coming |
+| its hash in the stamp, newest stamped build another major | serves, one skew warning per boot — the supported major pair in the [skew window](#-the-skew-window) |
+| its hash not in the stamp, newest stamped build a newer major | exits at once — no migrate of this build is coming |
 | the ledger holding migrations it does not ship | serves, logs `migrations ahead` once — a rollback, or an old pod after the new migrate ran |
 
 Live/ready split, why it matters → [kubernetes-gitops.md](kubernetes-gitops.md#-workload-runtime-contract) · coded errors an agent can act on → [../system-design/failure-and-failover.md](../system-design/failure-and-failover.md#-errors-carry-operational-fields).
@@ -100,11 +104,11 @@ Then prove it: sample `/readyz` until every answer names the target build. Under
 
 ## 🧪 Drill: roles start before migrate
 
-**Rehearse the order in CI, not in an incident.** Start every serving role on a scratch database *before* migrate, then run migrate.
+**Rehearse the order in CI, not in an incident.** Start every serving role on a scratch database *before* migrate, run migrate paused just before its final stamp write, then let it finish.
 
 | Property | Holds when |
 |---|---|
-| `roles-wait` | each role is live, not ready, and logged exactly one wait line |
+| `roles-wait` | each role is live, not ready, and logged exactly one wait line — still unready at the pause, with every table and ledger row already written |
 | `serves-after-migrate` | each role turns ready after migrate, with no restart |
 | `one-wait-line` | no log spam while waiting |
 | `roles-not-played` empty | every role ran — a role skipped for a missing dependency (broker URL, logical replication) fails the CI job, never passes silently |

@@ -60,9 +60,13 @@ ok "Setup complete. Next: bin/dev"
 reserve_ports() {
   local port="${TARGET_DB_PORT:-5434}"
   if our_service_running target-db; then
-    port="$(published_port target-db 5432)"
-  elif ! port_free "$port"; then
-    port="$(find_free_port "$((port + 1))")" || return 1
+    port="$(published_port target-db 5432)" || return 1
+  else
+    port_probe "$port"; case $? in           # 0 free · 1 occupied · anything else: probe failed
+      0) ;;
+      1) port="$(find_free_port "$((port + 1))")" || return 1 ;;
+      *) echo "port probe failed: $port" >&2; return 1 ;;   # abort before .env is written
+    esac
   fi
   write_env_atomic TARGET_DB_PORT "$port" || return 1
   export TARGET_DB_PORT="$port"

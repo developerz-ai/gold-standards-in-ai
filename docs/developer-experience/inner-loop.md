@@ -65,7 +65,7 @@ bun run preflight apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts --js
 
 | Step | Scope | Runs |
 |---|---|---|
-| Cheap ratchets (custom lint guards, seconds each) | whole tree | in parallel, capped near the core count |
+| Path-scoped guards (formatter, custom lint guards) | the worker's paths | in parallel, a few at once |
 | Coverage | each **unit** (package) the diff touched | one at a time, after the cheap ones |
 | One structural test (module graph, routing table) | only when a source file **moved** | once |
 | Vanished tests | a test case gone from a directory whose code did not change | always |
@@ -78,7 +78,7 @@ bun run preflight apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts --js
 | `--json` — one document, one line per step on stderr | the coordinator greps prose |
 | Plan is a pure function of the diff (`preflight-plan.ts`), runner separate | the step list can't be unit-tested |
 
-Preflight is not the full gate: it skips integration and the untouched units. The coordinator still runs `bin/check` once at the end → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
+Preflight is not the full gate: it skips integration, whole-tree guards and the untouched units — N workers each scanning the whole tree at once is the [contention above](#-scoped--safe-when-agents-share-the-checkout). The coordinator still runs `bin/check` once at the end → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
 
 ## Make a single test cheap
 

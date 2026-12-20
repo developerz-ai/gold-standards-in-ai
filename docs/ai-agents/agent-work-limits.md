@@ -52,7 +52,7 @@ The agent that can read prod (read-only), query the DB, drive a browser, read th
 | The UI | headless browser MCP | test/staging creds; an AI-debug escape hatch for captcha |
 | Your product itself | your own admin/first-party MCP | scoped tokens, audited writes |
 | The codebase's structure | [CodeGraph](../developer-experience/codegraph.md) | read-only by nature |
-| Every external system | a `scripts/<domain>/<verb>.ts` wrapper | mutations plan first and act only on `--apply` → [ops-scripts](../infrastructure/ops-scripts.md) |
+| Every external system | a `scripts/<domain>/<verb>.ts` wrapper | mutations plan first and act only on `--apply`; a few verbs act on a bare run — read the exception list before running one to inspect → [ops-scripts](../infrastructure/ops-scripts.md#-plan-by-default-act-on---apply) |
 
 Rules that keep "maximum access" and "no leaked credentials" true at the same time:
 
@@ -72,14 +72,13 @@ Prod is reachable — through a read-only door, never a login. The door is the a
 | No direct DB login exists for the agent to fall back to | the gateway is down and the agent finds a side door |
 | The script's own guards: read-only role **and** `BEGIN TRANSACTION READ ONLY … ROLLBACK`, statement + lock timeouts | a role misgrant turns a read into a write |
 | The script refuses what can escape one read: `;`, comments, `COPY`, write verbs, sealed columns, `*` over a table | a second statement rides in behind the first |
-| A gateway read carries `--reason "<why>"` | the audit row says who, not why |
+| Every prod read carries `--reason "<why>"` | the audit row says who, not why |
 | Ask for **counts and shapes** (`count(*)`, `count_over_time`, key names), never rows of customer data | phone numbers or account data land in a PR, an issue or a chat |
 | Read verbs never take `--apply`; a question that seems to need `--apply`, a superuser or a live patch is no longer a read | an investigation quietly becomes a change |
 | A prod data write takes its own audited write path (gateway write grant, migration, reviewed PR), never the read door | "fix it while I'm in there" |
 
 ```bash
-bin/dev prod-sql "select status, count(*) from jobs where created_at > now() - interval '1 hour' group by 1" --json
-bin/dev gateway-sql "select status, count(*) from jobs group by 1" --reason "triage failed-job spike"
+bin/dev prod-sql "select status, count(*) from jobs group by 1" --reason "triage failed-job spike" --json
 ```
 
 Gateway design → [tools-and-mcp](tools-and-mcp.md#audited-capability-access-the-gateway-pattern) · write-side preview and confirmation → [mcp-write-safety](mcp-write-safety.md) · the `--apply` rule → [ops-scripts](../infrastructure/ops-scripts.md).
