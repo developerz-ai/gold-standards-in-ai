@@ -92,6 +92,43 @@ fi
 
 It matches keywords at any non-word boundary, not parsed shell, so it errs toward refusing: any `while`/`until` with a `sleep` after it is caught, in the condition or the body (`while sleep 30; do …`, `while(true)`, `do(`, `do<`), and a quoted mention (`echo 'gh pr checks --watch'`) is refused too, and the agent rewords it. A refusal costs one rewrite; a missed loop costs hours. It passes the table: the failure recurs; it is milliseconds; it is silent on every other command; it lives in the repo. Row 2 holds differently here: the gate cannot catch a run that never ends, so the backstop is the reaper in [repo and box hygiene](../ai-agents/multi-agent-ops.md#-repo-and-box-hygiene), plus the rule that every agent stops the background work it started before its final report.
 
+**Worked set — hooks for a hive in one checkout.** Many agents, work uncommitted for hours, one tree ([one checkout, many hands](../ai-agents/hive-mind.md#-worktrees-when)). Each hook below names its incident; each ships with its own `<hook>.test.ts`. `As of 2026-12`.
+
+| Hook | Event | Failure named | Does |
+|---|---|---|---|
+| `guard-destructive-git` | `PreToolUse` Bash | one `git checkout -- .` lost ~200 uncommitted files across agents | refuses `checkout -- <path>`, `checkout-index`, `switch -f`, `restore` of the worktree (`--staged` alone passes), `reset --hard/--merge/--keep`, `clean`, `stash` except `list`/`show`, `rm -r` of a source dir (build output passes). Reason text: inspect with `git status`/`git diff`, undo a file by editing it back, snapshots in `git for-each-ref refs/snapshots` |
+| `snapshot-tree` | `PostToolUse` | the refusal above misses something, or a file is clobbered by a plain write | every 5 min, when the candidate tree differs from HEAD's (an untracked-only change counts): the source paths, untracked too, `.gitignore` respected → a commit at `refs/snapshots/<epoch>-<pid>`, created never overwritten. Local refs, never pushed. Never touches HEAD, the index or files; skips read-only subagents; prunes > 7 days and past the newest 200 |
+| `guard-test-path` | `PreToolUse` Bash | `bun test packages/mcp` — a bare argument is a substring **filter**, so it also ran a nested `examples/*/packages/mcp` under the wrong config: 86 files, 13 false failures vs 75 and 0 | refuses `bun test <path>` without the leading `./`; the reason is the corrected command |
+| `stop-drift` | `Stop` | the turn ends with a derived file (manifest, schema dump) stale; the next agent inherits a red gate | checks only what the uncommitted change can reach; blocks **once**, naming the regenerate command. A second consecutive stop (`stop_hook_active`) always passes — a stale file the turn can't fix is never a hang |
+
+Rules the set taught:
+
+| Rule | Why |
+|---|---|
+| Parse the command with a **shell tokenizer**, not a regex over the flat string | quotes, comments, redirects, heredocs, `cd`, `git -C` and git's global options all change what a command touches; the regex version both blocked and missed |
+| **Fail closed**: a guard that can't run refuses any command naming `git` | a crashed guard that allows is no guard; a false refusal costs one rewrite |
+| Snapshot through a **throwaway index** | the real index is another agent's staging area |
+| A `Stop` hook blocks at most once | an unconditional block loops forever on a file the agent can't fix |
+| A post-edit hook never runs a build that **writes shared state** (`tsc -b` writes `.tsbuildinfo`) | per-edit runs from several agents interleave into errors nobody owns; compile `--noEmit` against source, or leave the typecheck to the gate |
+
+Row 2 holds as for the wait loop: no gate recovers discarded work, so the backstop is the snapshot ref, not CI. Recover one path: `git show --stat <ref>`, then `git checkout <ref> -- <path>` by hand.
+
+```bash
+# core of snapshot-tree — the real index, HEAD and the files are never touched
+paths=()   # source roots only — an untracked .env outside them is never captured
+for d in src docs scripts; do   # a root that exists, or one HEAD tracks (a deleted src/ is a change to record)
+  { [ -d "$d" ] || [ -n "$(git ls-tree -d --name-only HEAD -- "$d")" ]; } && paths+=("$d")
+done
+[ ${#paths[@]} -gt 0 ] || { echo "snapshot-tree: no source dirs to snapshot" >&2; exit 0; }
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export GIT_INDEX_FILE="$tmp/index"          # throwaway index
+git read-tree HEAD && git add -A -- "${paths[@]}" && tree=$(git write-tree) \
+  || { echo "snapshot-tree: staging failed — no snapshot this round" >&2; exit 0; }
+[ "$tree" = "$(git rev-parse HEAD^{tree})" ] && exit 0   # also the trigger: untracked-only changes count
+commit=$(git commit-tree "$tree" -p HEAD -m "snapshot $(date -u +%FT%TZ)") || exit 0
+git update-ref "refs/snapshots/$(date +%s)-$$" "$commit" ""   # "" = create only, never overwrite
+```
+
 Not earned, ever: format-on-save (the gate's autofix does it), policy or approval logic, anything whose only output is advice. Automated behaviour ("always lint before commit") → a `CLAUDE.md` rule + the gate in CI that fails if it didn't happen. Mechanical checks → a [lint guard](guards-and-gotchas.md) inside `bin/check`.
 
 ## 🔁 The iteration rule

@@ -54,6 +54,7 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [reviewer-agents.md](docs/writing-for-agents/reviewer-agents.md) — 🔎 **reviewer agents people trust** — precision gate, false-positive skip list, silent-failure lens, fresh-eyes loop, **one reply per thread** at 100+ threads
 - [prompts-for-weak-models.md](docs/writing-for-agents/prompts-for-weak-models.md) — 🪶 **prompts a cheaper model can follow** — same rules, flatter shape, unbreakable output contracts
 - [system-prompts.md](docs/writing-for-agents/system-prompts.md) — 📜 **system prompts you ship** — value per dollar, orchestrator vs worker, asking per mode, byte-stable tools, effort per tier
+- [facts-as-commands.md](docs/writing-for-agents/facts-as-commands.md) — 🧮 **facts as commands** — no version, count or ordinal in prose; name the command; label claims measured or not
 
 ### 2. 🏗️ Architecture
 - [architecture/README.md](docs/architecture/README.md) — the index
@@ -170,7 +171,9 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [opportunistic-improvement.md](docs/workflow/opportunistic-improvement.md) — 🎯 **take the opportunity** — fold in what rides a cost already paid; never schema, id schemes, renames or money code; never add risk to a cutover
 - [data-risk-ladder.md](docs/workflow/data-risk-ladder.md) — 🪜 **the data-risk ladder** — stop writers, prove zero writes, back up, verify by restore, switch; fix forward, never revert
 - [decision-records.md](docs/workflow/decision-records.md) — 🧭 one record per one-way door — rejected options written down so agents stop re-proposing them
-- [changelog.md](docs/workflow/changelog.md) — 📜 **a changelog is an index once it grows** — one file per release, entries in the same PR, `bin/bump` validates before it writes
+- [changelog.md](docs/workflow/changelog.md) — 📜 **a changelog is an index once it grows** — one file per release, per-PR fragments, `bin/bump` validates before it writes
+- [release-stability.md](docs/workflow/release-stability.md) — 📦 **semver as a promise a script keeps** — for code others install: one major per 90 days, deprecate first, OIDC publishing
+- [project-health.md](docs/workflow/project-health.md) — 🩺 **project health** — a table of commands, three verdicts, "cannot tell" is never green
 
 ## 🤝 How to use this repo
 

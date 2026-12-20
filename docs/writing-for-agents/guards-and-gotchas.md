@@ -56,6 +56,52 @@ An agent stuck on a red check has a cheaper move than fixing the code: loosen th
 
 Escape hatch is **evidence, not permission**: the guard passes if the PR body carries `Gate-change: <why the rule is wrong here>`. CI reads it from `github.event.pull_request.body`; the reviewer sees the line in the diff summary. Shrinking any count always passes — the ratchet only turns one way.
 
+### A raise carries a fresh reason
+
+A pin table or budget that rises in silence is a findings list nobody reads. One agent-built framework watched `secret-compare` go 53 → 63 and `node-import-pins` 3 → 12 with no line saying why. `scripts/lint/pin-raises.ts` closes it:
+
+| Rule | Finding |
+|---|---|
+| A row higher than at the base — `origin/main`'s tip, one shallow fetch (absent there = 0) — needs a `why:` on the row or the comment above it — one the base **did not already have** for that row; the sentence written for 53 licenses nothing about 63 | `X_PIN_RAISE_UNSTATED` |
+| A budget raise also carries `measured: N`, and N must fit under the new budget — the number observed, not the one hoped for | `X_BUDGET_RAISE_UNSTATED` |
+| A pin that excuses nothing (the violation it names is gone) fails — delete the row | `X_<RULE>_PIN_STALE` |
+| No base ref to diff against (`origin/main` missing in a shallow clone) is a **refusal**, never a green "nothing compared" | `X_PIN_BASE_MISSING` |
+| The placeholder a `--write-pin` helper writes is no `why:` | `X_PIN_RAISE_UNSTATED` |
+
+**Downstream apps gate as a ratchet too.** Each tracked app's own `verify` runs as a blocking step, with an `expectedRed` table per app: a listed step must **still fail**, an unlisted step must pass, a listed step that now passes (or was skipped — a deleted suite is not a fix) is `PIN_STALE` with the unpin command in its fix line. Red never becomes the resting state.
+
+**Ratchets apply to config too.** An invariant over a fleet of manifests — every Deployment has a probe, a budget, a resource limit — gets a `MISSING` list that only shrinks, same rules → [../infrastructure/deploy-contract.md](../infrastructure/deploy-contract.md).
+
+## 🔌 Declared, never wired — refuse a config key with no reader
+
+The dangerous direction of config drift is **accepted and ignored**: the key parses, defaults, merges, shows in the docs, and nothing reads it. An operator sets it, redeploys, nothing changes. `jobs: { driver: 'redis' }` typechecked and boot always built the Postgres driver. One framework shipped twelve such keys across four releases, each found by hand. `As of 2026-12`.
+
+`scripts/lint/config-readers.ts`:
+
+| Step | Rule |
+|---|---|
+| Enumerate | every leaf of the config interface (`jobs.driver`, `database.poolSize`, …) |
+| Find a reader | a **qualified** read — `<section>.<key>`, or a value typed as the section's interface reading the key. A bare property name is not evidence: `tier` matched nineteen unrelated files and passed a dead `realtime.tier` |
+| Ambiguous | the bare name hits many files, none in the section's own package → `X_CONFIG_KEY_READER_AMBIGUOUS`, never ✓ |
+| No reader | fail: delete the key from the interface and its default, or wire it. A pin row needs a `why:` and goes stale the day a reader appears |
+| Docs cite a key | `scripts/lint/doc-config-keys.ts` — a doc line naming `app.config.ts` must cite a key that exists, as `fix:` commands are checked against the CLI |
+
+Design principle — wire the mechanism before you declare it → [../architecture/abstractions-and-growth.md](../architecture/abstractions-and-growth.md). At scale → [../system-design/scale-ladder.md](../system-design/scale-ladder.md).
+
+## 🔎 Every scan proves it read something
+
+A scanner that read nothing reports "no violations" — the same answer a clean repo gives. A glob that matches zero files, an interface renamed, a path moved: the guard goes green and enforces nothing.
+
+| Rule | Mechanism |
+|---|---|
+| Empty corpus is a finding | `X_<RULE>_UNSCANNED` when the file set or the enumerated keys is empty — exit nonzero, fix names the glob to check |
+| The guard's test runs on the real repo too, **non-vacuously** | assert a minimum: files scanned > N, a known-good site was seen — not only synthetic fixtures |
+| Match on **shape**, never on a name | the copy that does damage won't be called `backoffDelay`. A second backoff curve = `**` + a `Math.min` clamp nearby + a random multiplier; any one alone is ordinary arithmetic. The first draft keyed on the roll's name and missed a copy whose parameter was `r` |
+| Unjudged is counted, never summed into pass | a case the rule can't follow (a parameter, an unknown shape) lands in `unjudged[]`; the test pins `unjudged` at `[]` so a new one is a decision |
+| The catalog is generated | `docs/guards.md` built from each guard's header (command, what it refuses, codes); `scripts/guards-doc.ts --check` fails on drift. Hand-kept rows in `CLAUDE.md` restating headers went stale on their own |
+
+The bug-sweep lens for the same failure → [../workflow/bug-sweep.md](../workflow/bug-sweep.md).
+
 ## 🔇 Silent-failure guards — errors must surface
 
 The bug an agent writes most and a test catches least: the error that never reaches anyone. Mechanize the shape; leave the judgment ("is this fallback honest?") to the [reviewer agent's silent-failure lens](reviewer-agents.md#-silent-failure-lens-our-top-hunt-target).
