@@ -495,5 +495,38 @@ printf '# Two\n\n<a name="last"></a>' > "$root/anchor.md"
 printf '[Heading](heading.md#last)\n[Anchor](anchor.md#last)\n' >> "$root/README.md"
 assert_validation 'anchors on an unterminated last line resolve' 0 ''
 
+# bin/llms-txt: generated from the README's full map, refused when stale or short.
+llms_fixture() {
+    new_fixture
+    printf '\n## The full map\n\n### One\n- [topic.md](docs/topic.md) — **the** hook\n\n## After\n- [no.md](docs/no.md) — outside the map\n' >> "$root/README.md"
+    printf '# Topic\n' > "$root/docs/topic.md"
+}
+assert_llms() {
+    local name=$1 expected_status=$2 expected_output=$3 output status=0
+    shift 3
+    output=$(bash "$repo_root/bin/llms-txt" "$@" "$root" 2>&1) || status=$?
+    assert_result "$name" "$expected_status" "$expected_output" "$status" "$output"
+}
+
+llms_fixture
+assert_llms 'llms.txt missing is stale' 1 \
+    'llms-txt: llms.txt does not match the README. fix: bin/llms-txt' --check
+assert_llms 'llms.txt is written' 0 ''
+assert_llms 'llms.txt fresh from the README passes' 0 '' --check
+assert_result 'llms.txt holds the map and nothing after it' 0 \
+    '- [topic.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/topic.md): the hook' \
+    0 "$(grep '^- ' "$root/llms.txt")"
+
+llms_fixture
+rm "$root/docs/topic.md" && rmdir "$root/docs"
+assert_llms 'llms.txt refuses to grade a missing docs tree' 75 \
+    'llms-txt: no docs directory, refused to grade' --check
+
+llms_fixture
+printf '# Lost\n' > "$root/docs/lost.md"
+assert_llms 'a doc missing from the map is refused' 1 \
+    'llms-txt: not in the full map of README.md: docs/lost.md
+llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
+
 printf '%s passed; %s failed\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]

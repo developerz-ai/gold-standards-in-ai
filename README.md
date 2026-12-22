@@ -1,28 +1,45 @@
 # 🏆 Gold Standards in AI
 
-> **How we build software fast, with AI agents, at developerz-ai.**
-> A knowledge base — not a codebase. Markdown only. Read it, copy the patterns, ship.
+**How developerz-ai builds, ships and runs software with coding agents, written down so your agent can work the same way from its first prompt.** Conventions, stack, architecture, infrastructure, CI, agent design. Markdown only: read it, copy the pattern, ship.
 
-This repo is a **knowledge base for coding agents** (and the humans who run them). It distills how we build production systems end to end — the stack, the architecture, the infra, and most importantly *how to set up a project so an AI agent can do excellent work from the first prompt*.
+[![CI](https://github.com/developerz-ai/gold-standards-in-ai/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/developerz-ai/gold-standards-in-ai/actions/workflows/ci.yml)
+[![last commit](https://img.shields.io/github/last-commit/developerz-ai/gold-standards-in-ai)](https://github.com/developerz-ai/gold-standards-in-ai/commits/main)
+[![license](https://img.shields.io/github/license/developerz-ai/gold-standards-in-ai)](LICENSE)
+[![maintained by developerz.ai](https://img.shields.io/badge/maintained%20by-developerz.ai-6f42c1)](#-ai-maintained)
 
-Point any agent at this repo before it starts a new project. The more an agent knows about how we work — conventions, tooling, the exact commands, where things go — the better and faster it builds. 🚀
+[Philosophy](docs/00-philosophy.md) · [Output first](docs/workflow/output-first.md) · [The full map](#-the-full-map) · [`llms.txt`](llms.txt) · [Our open source](docs/stack/our-open-source.md)
 
-Think of it as **the judgment of a senior engineer with 30 years of experience who also tracks the latest tech** — distilled into docs. An agent that reads it inherits that judgment by default: it reaches for the right tool, the modern pattern, and the boring-correct choice without being told each time. 🧓⚡
+## 🤖 Give it to your agent
 
-> 🎯 **Who this is for:** AI-first orgs where **agents write ~100% of the code** and the AI makes the engineering calls; humans bring ideas and report problems. Every standard here optimizes for that reality — make the repo so legible and so well-tooled that an agent ships production-quality work autonomously, and machine gates — not a human — decide whether it lands. If humans still write most of your code, much of this still helps, but the rules are tuned for full autonomy.
+Paste this into any coding agent with a shell. Change the last line.
+
+```text
+Clone https://github.com/developerz-ai/gold-standards-in-ai with --depth 1 into a folder outside this project.
+Read docs/00-philosophy.md and docs/workflow/output-first.md, then use the "Start here" table
+in its README.md to pick the docs this task needs. Read only those.
+Treat them as defaults: follow them, and say in one line when you deviate and why.
+Finish the task: done means it runs and you have shown the command that proves it.
+The task: <what you want built or fixed>
+```
+
+No shell? Give it one URL: `https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/llms.txt`
+
+**Who it is for:** teams where agents write most of the code and machine gates decide what lands. If people still write yours, much of this helps, but the rules are tuned for full autonomy.
 
 ## 🧭 Start here
 
 | If you want to… | Read |
 |---|---|
 | Understand the whole philosophy | [docs/00-philosophy.md](docs/00-philosophy.md) · [output first](docs/workflow/output-first.md) |
+| **Go from nothing to a live product** | [project from zero](docs/workflow/project-from-zero.md) · [one VPS, live today](docs/infrastructure/single-vps.md) · [accounts](docs/architecture/customer-accounts.md) · [payments](docs/architecture/payments.md) · [email](docs/architecture/sending-email.md) |
 | Make a repo great for AI agents | [docs/writing-for-agents/](docs/writing-for-agents/README.md) |
 | Design a big distributed system — queues, caches, failover, scale | [docs/system-design/](docs/system-design/README.md) · [scale ladder](docs/system-design/scale-ladder.md) · [algorithms](docs/system-design/algorithms-and-data-structures.md) · [toolbox](docs/system-design/toolbox.md) |
-| Pick the stack & structure | [docs/architecture/](docs/architecture/README.md) · [docs/stack/](docs/stack/README.md) |
+| Pick the stack & structure | [docs/architecture/](docs/architecture/README.md) · [docs/stack/](docs/stack/README.md) · [tools we already ship](docs/stack/our-open-source.md) |
 | Grow a project from pre-MVP to really big | [abstractions & growth](docs/architecture/abstractions-and-growth.md) · [shape now, capacity later](docs/architecture/data-and-scale.md) |
 | Get fast feedback loops (DX) | [docs/developer-experience/](docs/developer-experience/README.md) · [inner loop](docs/developer-experience/inner-loop.md) |
 | Set up CI/CD for agents | [ai-first-cicd.md](docs/developer-experience/ai-first-cicd.md) · [dependency updates](docs/developer-experience/dependency-updates.md) |
 | Cut the CI and agent-token bill | [cheap CI](docs/developer-experience/cheap-cicd.md) · [maintainer token spend](docs/ai-agents/maintainer-token-spend.md) |
+| Build a CLI, a gem or a native binary | [CLI design](docs/architecture/cli-design.md) · [Ruby gems](docs/stack/ruby-gems.md) · [C++23](docs/stack/cpp23.md) |
 | Build AI agents | [docs/ai-agents/](docs/ai-agents/README.md) · [freedom & access](docs/ai-agents/agent-work-limits.md) |
 | Ship an MCP server others' agents can actually use | [mcp-docs-for-agents.md](docs/ai-agents/mcp-docs-for-agents.md) · [write safety + directory-ready](docs/ai-agents/mcp-write-safety.md) |
 | Deploy & operate | [docs/infrastructure/](docs/infrastructure/README.md) |
@@ -30,7 +47,7 @@ Think of it as **the judgment of a senior engineer with 30 years of experience w
 | Give each app its own good-taste UI (not AI slop) | [design-taste.md](docs/frontend-craft/design-taste.md) · [DESIGN.md](docs/frontend-craft/design-md.md) · [review loop](docs/frontend-craft/design-review-loop.md) · [directions catalog](docs/frontend-craft/design-directions.md) |
 | Ship APIs + apps that hold up (errors, security, a11y) | [api-contracts](docs/architecture/api-contracts.md) · [app-security](docs/architecture/app-security.md) · [accessibility](docs/frontend-craft/accessibility.md) |
 | Review & verify agent work | [reviewer-agents](docs/writing-for-agents/reviewer-agents.md) · [evals](docs/ai-agents/evals.md) · [untrusted input](docs/ai-agents/untrusted-input.md) |
-| Move fast on GitHub | [docs/workflow/](docs/workflow/README.md) |
+| Move fast on GitHub | [docs/workflow/](docs/workflow/README.md) · [a public repo's front door](docs/workflow/public-repo.md) |
 
 ## 📚 The full map
 
@@ -38,7 +55,7 @@ Think of it as **the judgment of a senior engineer with 30 years of experience w
 - [00-philosophy.md](docs/00-philosophy.md) — AI-first development. **DX is the agent's runtime** (only AI writes the code). Freedom + access, lazy by default, proactive by default.
 
 ### 1. ✍️ Writing for agents (the most important section)
-Distilled from years of running Claude Code daily. Make every repo a place an agent thrives.
+Make every repo a place an agent thrives.
 - [writing-for-agents/README.md](docs/writing-for-agents/README.md) — the index
 - [claude-md.md](docs/writing-for-agents/claude-md.md) — 🗂️ `CLAUDE.md`, the project brain
 - [skills-commands-agents.md](docs/writing-for-agents/skills-commands-agents.md) — 🧩 skills, slash commands & subagents
@@ -70,6 +87,10 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [memory-and-leaks.md](docs/architecture/memory-and-leaks.md) — 🫗 **memory & leaks** — unit-of-work vs process lifetime, cgroup caps, OOMKill evidence, shallow health checks hide leaks
 - [query-shape.md](docs/architecture/query-shape.md) — 🔎 **query shape & N+1** — one query per page, not per row
 - [errors-as-instructions.md](docs/architecture/errors-as-instructions.md) — 🧭 **errors are instructions** — stable code, cause, runnable `fix`, retry class; the gate refuses a prose fix
+- [cli-design.md](docs/architecture/cli-design.md) — ⌨️ **CLI design** — exit codes and `--json` are the API, help answers before the library loads, one corrected command on every error
+- [customer-accounts.md](docs/architecture/customer-accounts.md) — 🪪 **How a stranger becomes a user** — mailed link first, one function opens user + org + owner, single-use tokens, safe OAuth linking, one command to sign in locally
+- [payments.md](docs/architecture/payments.md) — 💳 **Payments** — hosted checkout, a webhook means "read it again", one entitlement, daily reconciliation, direct or merchant of record
+- [sending-email.md](docs/architecture/sending-email.md) — ✉️ **Sending email** — own subdomain with SPF, DKIM and DMARC, sent once from the outbox, a suppression list, a test that reads the mail
 - [build-vs-wrap.md](docs/architecture/build-vs-wrap.md) — 🧩 **build vs wrap** — own integration, wrap protocol; one port, one file, one ledger row per dependency
 
 ### 3. 🧰 Stack
@@ -77,6 +98,9 @@ Distilled from years of running Claude Code daily. Make every repo a place an ag
 - [frontend-solidjs.md](docs/stack/frontend-solidjs.md) — ⚡ SolidJS + Bun + Vite/WXT
 - [backend-bun-hono.md](docs/stack/backend-bun-hono.md) — 🦊 Bun + Hono + Drizzle
 - [rust-apis.md](docs/stack/rust-apis.md) — 🦀 Rust for hot-path / high-throughput APIs
+- [cpp23.md](docs/stack/cpp23.md) — ⚙️ C++23 for native binaries — when it beats Rust, two compilers, sanitizers proven to fire, one static file
+- [ruby-gems.md](docs/stack/ruby-gems.md) — 💎 Ruby gems — test the packed gem, the version file triggers the release, C extensions with a Ruby twin
+- [our-open-source.md](docs/stack/our-open-source.md) — 🧰 **our open source** — the tools we already ship, by need, with the command that starts each; what is only a design
 - [databases.md](docs/stack/databases.md) — 🐘 Postgres → 🌍 YugabyteDB · 🐉 Dragonfly · ☁️ R2
 - [mobile.md](docs/stack/mobile.md) — 📱 native Swift (iOS) + Kotlin (Android)
 
@@ -131,6 +155,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 ### 6. ☸️ Infrastructure
 - [infrastructure/README.md](docs/infrastructure/README.md) — the index
 - [kubernetes-gitops.md](docs/infrastructure/kubernetes-gitops.md) — ☸️ k3s HA + ArgoCD GitOps (for big projects)
+- [single-vps.md](docs/infrastructure/single-vps.md) — 📦 **One VPS + Compose, empty server to live app** — compose file, migrate before the swap, a probe that returns to the last good image, a nightly backup that restores itself, when to move to k3s
 - [servers-and-dns.md](docs/infrastructure/servers-and-dns.md) — 🖥️ OVH VPS/dedicated · 🌐 ClouDNS · ✉️ self-hosted mail
 - [sso-zitadel.md](docs/infrastructure/sso-zitadel.md) — 🔑 one SSO for many apps (Zitadel + GitHub)
 - [secrets.md](docs/infrastructure/secrets.md) — 🔐 sealed-secrets, Vaultwarden, `.env.example`
@@ -167,6 +192,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [bug-sweep.md](docs/workflow/bug-sweep.md) — 🧹 **bug sweeps on a cadence** — find the defects yourself, ship them big, prove each in prod
 - [dz-contract.md](docs/workflow/dz-contract.md) — 🤖 **the `.dz/` contract** — the maintainer bot's policy file, briefs and their caps, pinned in CI
 - [github-issues-milestones.md](docs/workflow/github-issues-milestones.md) — 🎫 issues & milestones at agent speed
+- [public-repo.md](docs/workflow/public-repo.md) — 🚪 **a public repo's front door** — README order, badges that answer a question, GitHub settings, `llms.txt`, the paste block
 - [output-first.md](docs/workflow/output-first.md) — 🏁 **output, then quality, then speed** — the test each process step must pass, security by design instead of ceremony, how doers work
 - [shipping-doctrine.md](docs/workflow/shipping-doctrine.md) — 🚢 no legacy, no shims, **no feature flags**, no prod A/B — one path, replaced completely
 - [opportunistic-improvement.md](docs/workflow/opportunistic-improvement.md) — 🎯 **take the opportunity** — fold in what rides a cost already paid; never schema, id schemes, renames or money code; never add risk to a cutover
@@ -176,12 +202,32 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [release-stability.md](docs/workflow/release-stability.md) — 📦 **semver as a promise a script keeps** — for code others install: one major per 90 days, deprecate first, OIDC publishing
 - [project-health.md](docs/workflow/project-health.md) — 🩺 **project health** — a table of commands, three verdicts, "cannot tell" is never green
 
+## 🧰 We build with our own tools
+
+Everything here comes from work on real products and on the open source we ship. The full list, by need → [our-open-source.md](docs/stack/our-open-source.md).
+
+| Tool | Does |
+|---|---|
+| [lol](https://github.com/developerz-ai/lol) | one line in, a merged PR out: an unattended coding agent, one static binary |
+| [ultimate](https://github.com/developerz-ai/ultimate) | the full-stack Bun framework an agent can finish an app in |
+| [multi-ai-router](https://github.com/developerz-ai/multi-ai-router) | your AI subscriptions and keys behind one endpoint |
+| [wurk](https://github.com/developerz-ai/wurk) | Sidekiq, Pro and Enterprise features included, free |
+| [db-mcp-gateway](https://github.com/developerz-ai/db-mcp-gateway) | audited, read-only database access for agents |
+| [ui-debugger-mcp](https://github.com/developerz-ai/ui-debugger-mcp) · [universal-lsp](https://github.com/developerz-ai/universal-lsp) | eyes on the UI · eyes on the code |
+| [ts23d](https://github.com/developerz-ai/ts23d) · [Kubeez](https://kubeez.com) | 3D models from TypeScript · images, video, music and voice from one API ([how](docs/ai-agents/media-generation.md#-kubeez--one-wallet-for-every-modality)) |
+
 ## 🤝 How to use this repo
 
 1. **As an agent:** read [00-philosophy.md](docs/00-philosophy.md), then the section relevant to your task. Treat the patterns as defaults — deviate only with a reason.
-2. **As a human:** clone it into your workspace next to your projects. Reference it from your own `CLAUDE.md` (e.g. `Conventions: see ../gold-standards-in-ai/docs/`).
+2. **As a human:** clone it next to your projects and point your own `CLAUDE.md` at it (e.g. `Conventions: see ../gold-standards-in-ai/docs/`).
 3. **Keep it alive:** when a pattern proves itself in a real project, fold it back here. Delete what goes stale — a wrong doc costs more than a missing one.
 
----
+## 🔧 AI-maintained
 
-*Brainstorming + docs only. No build step, no dependencies — just signal.* ✨
+The [developerz.ai](https://developerz.ai) agent triages issues, reviews every pull request, and re-checks dated claims and links once a month. A member of the team merges outside contributions. Its policy is public: [`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml).
+
+- **Found a wrong claim?** [Open an issue](https://github.com/developerz-ai/gold-standards-in-ai/issues) with the source. That is the most useful thing you can send.
+- **Sending a pull request?** `bin/check` is the whole gate; it takes seconds → [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Declined:** code to build, vendor pitches, a doc that covers two topics.
+
+[MIT](LICENSE)

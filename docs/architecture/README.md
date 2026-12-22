@@ -16,6 +16,10 @@ How we structure code so it's fast to build, easy for an agent to navigate, and 
 | [memory-and-leaks.md](memory-and-leaks.md) | 🫗 Unit-of-work vs process lifetime, cgroup caps, OOMKill evidence, shallow health checks hide leaks |
 | [query-shape.md](query-shape.md) | 🔎 Query shape and N+1 — one query per page, not per row |
 | [errors-as-instructions.md](errors-as-instructions.md) | 🧭 **Errors as instructions** — stable code, concrete cause, runnable `fix`, retry that fails closed to `terminal`, one rendering everywhere, a gate that refuses a prose fix |
+| [cli-design.md](cli-design.md) | ⌨️ CLI design — one exit-code table, one JSON document on stdout, fast help, flags nothing reads are refused, long runs that never look hung |
+| [customer-accounts.md](customer-accounts.md) | 🪪 **How a stranger becomes a user** — mailed link first, one function opens user + org + owner, single-use tokens, safe OAuth linking, one command to sign in locally |
+| [payments.md](payments.md) | 💳 **Payments** — hosted checkout, a webhook means "read it again", one entitlement, daily reconciliation, direct or merchant of record |
+| [sending-email.md](sending-email.md) | ✉️ **Sending email** — own subdomain with SPF, DKIM and DMARC, sent once from the outbox, a suppression list, a test that reads the mail |
 | [build-vs-wrap.md](build-vs-wrap.md) | 🧩 **Build vs wrap** — own the integration layer, wrap the wire protocol with the dominant library; BUILD is an obligation; one port, one file, one ledger row per dependency |
 
 ## The one-paragraph version

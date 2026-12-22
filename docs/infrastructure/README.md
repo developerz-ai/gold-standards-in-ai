@@ -5,6 +5,7 @@ How we host, deploy, secure, and observe. Self-hosted on value hardware, GitOps 
 | File | Topic |
 |---|---|
 | [kubernetes-gitops.md](kubernetes-gitops.md) | ☸️ k3s HA + ArgoCD GitOps (for big projects) |
+| [single-vps.md](single-vps.md) | 📦 **One VPS + Compose, empty server to live app** — compose file, migrate before the swap, a probe that returns to the last good image, a nightly backup that restores itself, when to move to k3s |
 | [servers-and-dns.md](servers-and-dns.md) | 🖥️ OVH & Hetzner VPS/dedicated · 📦 DOCR + GHCR registries · 🌐 ClouDNS · ✉️ self-hosted mail · 🔗 mesh VPN |
 | [sso-zitadel.md](sso-zitadel.md) | 🔑 One SSO for many apps (Zitadel + GitHub) |
 | [secrets.md](secrets.md) | 🔐 Sealed-secrets · Vaultwarden · `.env.example` |
@@ -16,7 +17,7 @@ How we host, deploy, secure, and observe. Self-hosted on value hardware, GitOps 
 ## Choose the right size
 | Project size | Deploy |
 |---|---|
-| Small / one service | A single OVH/Hetzner VPS + Docker Compose. Done. |
+| Small / one service | A single OVH/Hetzner VPS + Docker Compose → [single-vps.md](single-vps.md) |
 | Big / many services | **k3s HA + ArgoCD** GitOps → [kubernetes-gitops.md](kubernetes-gitops.md) |
 
 Don't reach for Kubernetes until the project actually needs it — a VPS with Compose ships faster and is easier for an agent to operate.

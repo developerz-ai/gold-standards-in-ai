@@ -1,0 +1,25 @@
+name: Wrong or outdated claim
+description: A doc says something that is not true, or no longer true.
+labels: [documentation]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: File and line, or a link to the line.
+      placeholder: docs/stack/databases.md:68
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What it says, and what is true
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: A link, or a command and its output.
+    validations:
+      required: true

@@ -7,11 +7,12 @@ Defaults, not dogma. Start here; deviate with a reason. The point of having a de
 |---|---|---|
 | Runtime | **Bun** (1.3+) | fast, built-in test runner, single-binary compile |
 | Language | **TypeScript** (strict) | no `any` |
-| Frontend | **SolidJS** | + Vite (SPA) / SolidStart+Vinxi (SSR) / WXT (extension) |
+| Frontend | **SolidJS** | + Vite (SPA) / SolidStart (SSR) / WXT (extension) |
 | Server state | **TanStack Solid Query** | |
 | Styling | **Tailwind + CSS variables** | semantic tokens, dark mode → [frontend-craft](../frontend-craft/theming-dark-mode.md) |
 | Backend | **Hono** | lightweight, sub-100ms cold start |
 | Hot-path API | **Rust** (axum, tokio, sqlx) | when speed/latency matters → [rust-apis](../stack/rust-apis.md) |
+| Native binary | **C++23** | only for C/C++ SDKs, memory layout, or a single static file → [cpp23](../stack/cpp23.md) |
 | ORM | **Drizzle** | type-safe, schema-first |
 | DB driver | **postgres.js** | not node-postgres |
 | Database | **PostgreSQL** → **YugabyteDB** at scale | distributed, Postgres-wire compatible |

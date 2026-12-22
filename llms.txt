@@ -1,0 +1,164 @@
+# Gold Standards in AI
+
+> How developerz-ai builds, ships and runs software with coding agents: conventions, stack, architecture, infrastructure, CI, agent design. Markdown only, MIT. Treat each doc as a default: deviate with a reason.
+
+Read 00-philosophy.md first, then only the docs your task needs. With a shell, clone it instead: git clone --depth 1 https://github.com/developerz-ai/gold-standards-in-ai
+
+## 0. 🧠 Philosophy
+
+- [00-philosophy.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/00-philosophy.md): AI-first development. DX is the agent's runtime (only AI writes the code). Freedom + access, lazy by default, proactive by default.
+
+## 1. ✍️ Writing for agents (the most important section)
+
+- [writing-for-agents/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/README.md): the index
+- [claude-md.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/claude-md.md): 🗂️ `CLAUDE.md`, the project brain
+- [skills-commands-agents.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/skills-commands-agents.md): 🧩 skills, slash commands & subagents
+- [permissions.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/permissions.md): 🔓 full power, zero prompts — quality in `bin/check` + CI; a hook only when a named failure earns it (e.g. refusing wait loops that never end)
+- [memory-and-mcp.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/memory-and-mcp.md): 🧠 memory & 🔌 MCP servers
+- [compressed-config.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/compressed-config.md): 🗜️ write config that costs fewer tokens
+- [behavioral-rules.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/behavioral-rules.md): 🎯 steer *how* the agent codes
+- [planning-and-docs.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/planning-and-docs.md): 📐 planning, docs & the initial idea
+- [workflow-commands.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/workflow-commands.md): 🛠️ `/planx` + `/feature` — the plan-slice → agent → PR seam, the PR cap by repo kind, and where the worktree decision lives
+- [mcp-json.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/mcp-json.md): 🔌 `.mcp.json` — the repo's MCP servers, committed and secret-free
+- [guards-and-gotchas.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/guards-and-gotchas.md): 🛡️ make the machine careful — lint guards, doctor checks, preventive rules vs runbook
+- [output-completeness.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/output-completeness.md): 🧾 beat model laziness — no placeholders, no truncation, a guard that rejects `// ...rest`
+- [reviewer-agents.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/reviewer-agents.md): 🔎 reviewer agents people trust — precision gate, false-positive skip list, silent-failure lens, fresh-eyes loop, one reply per thread at 100+ threads
+- [prompts-for-weak-models.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/prompts-for-weak-models.md): 🪶 prompts a cheaper model can follow — same rules, flatter shape, unbreakable output contracts
+- [system-prompts.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/system-prompts.md): 📜 system prompts you ship — value per dollar, orchestrator vs worker, asking per mode, byte-stable tools, effort per tier
+- [facts-as-commands.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/writing-for-agents/facts-as-commands.md): 🧮 facts as commands — no version, count or ordinal in prose; name the command; label claims measured or not
+
+## 2. 🏗️ Architecture
+
+- [architecture/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/README.md): the index
+- [monorepo.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/monorepo.md): 📦 monorepo so each part uses the best language for the job
+- [tech-stack.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/tech-stack.md): 🧰 the default stack & why
+- [solid-srp.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/solid-srp.md): 🧱 SOLID / SRP, small files, custom errors
+- [testing.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/testing.md): 🧪 unit + integration testing as a first-class citizen · no `sleep` · deterministic concurrency tests
+- [data-and-scale.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/data-and-scale.md): 📈 shape now, capacity later · bounded sweeps · migrations vs backfills · dev engine ≠ prod engine
+- [api-contracts.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/api-contracts.md): 🔌 HTTP contract — one error registry, status codes, keyset pages, `Idempotency-Key`, retries, versioning
+- [app-security.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/app-security.md): 🛡️ app security — authz in the data layer, sessions/CSRF/CSP, uploads, rate limits, log redaction
+- [abstractions-and-growth.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/abstractions-and-growth.md): 🪜 pre-MVP → really big · declare once, project everywhere · a guard is the tax paid for not deleting the bypass · why the rule of three doesn't fire when an AI writes the code
+- [resource-lifetimes.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/resource-lifetimes.md): ♻️ RAII for services — `using` / `asyncDispose`, the creator releases on every exit, a sweeper is the backstop, bounded drain
+- [memory-and-leaks.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/memory-and-leaks.md): 🫗 memory & leaks — unit-of-work vs process lifetime, cgroup caps, OOMKill evidence, shallow health checks hide leaks
+- [query-shape.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/query-shape.md): 🔎 query shape & N+1 — one query per page, not per row
+- [errors-as-instructions.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/errors-as-instructions.md): 🧭 errors are instructions — stable code, cause, runnable `fix`, retry class; the gate refuses a prose fix
+- [cli-design.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/cli-design.md): ⌨️ CLI design — exit codes and `--json` are the API, help answers before the library loads, one corrected command on every error
+- [customer-accounts.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/customer-accounts.md): 🪪 How a stranger becomes a user — mailed link first, one function opens user + org + owner, single-use tokens, safe OAuth linking, one command to sign in locally
+- [payments.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/payments.md): 💳 Payments — hosted checkout, a webhook means "read it again", one entitlement, daily reconciliation, direct or merchant of record
+- [sending-email.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/sending-email.md): ✉️ Sending email — own subdomain with SPF, DKIM and DMARC, sent once from the outbox, a suppression list, a test that reads the mail
+- [build-vs-wrap.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/architecture/build-vs-wrap.md): 🧩 build vs wrap — own integration, wrap protocol; one port, one file, one ledger row per dependency
+
+## 3. 🧰 Stack
+
+- [stack/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/README.md): the index
+- [frontend-solidjs.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/frontend-solidjs.md): ⚡ SolidJS + Bun + Vite/WXT
+- [backend-bun-hono.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/backend-bun-hono.md): 🦊 Bun + Hono + Drizzle
+- [rust-apis.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/rust-apis.md): 🦀 Rust for hot-path / high-throughput APIs
+- [cpp23.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/cpp23.md): ⚙️ C++23 for native binaries — when it beats Rust, two compilers, sanitizers proven to fire, one static file
+- [ruby-gems.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/ruby-gems.md): 💎 Ruby gems — test the packed gem, the version file triggers the release, C extensions with a Ruby twin
+- [our-open-source.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/our-open-source.md): 🧰 our open source — the tools we already ship, by need, with the command that starts each; what is only a design
+- [databases.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/databases.md): 🐘 Postgres → 🌍 YugabyteDB · 🐉 Dragonfly · ☁️ R2
+- [mobile.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/stack/mobile.md): 📱 native Swift (iOS) + Kotlin (Android)
+
+## 3a. 🧮 System design
+
+- [system-design/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/README.md): the index
+- [outbox-and-delivery.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/outbox-and-delivery.md): 📬 the commit is the enqueue — lose/duplicate per hop, in-doubt states, epoch fencing, poison pills, kill-at-every-boundary proofs
+- [postgres-job-queue.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/postgres-job-queue.md): 🐘 Postgres as the queue — one claim CTE, `visible_at` lease, fenced acks, HOT heartbeats, proven NOTIFY wake
+- [replicas-and-singletons.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/replicas-and-singletons.md): 🧬 guarantees multiply by replica count — declared scope, lease-row leaders, read-your-writes, the authority's clock and quota
+- [change-feeds.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/change-feeds.md): 🔄 a timestamp cursor skips late commits — gap-free positions, seq gap detection, coverage-only sync cursors
+- [caching.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/caching.md): 🗄️ caching, correct first — authority + build id in the key, write-site invalidation, fill fence, byte LRU
+- [backpressure-and-limits.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/backpressure-and-limits.md): 🚦 everything bounded — refusing gates, bounded streams, rate-limit algorithms, retry budgets, deadlines
+- [failure-and-failover.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/failure-and-failover.md): 🧯 classify by what fixes it — breakers, provider outages, rendezvous placement, honest failover
+- [realtime-fanout.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/realtime-fanout.md): 📡 realtime fan-out — per-node rings, synchronous caps, herd-free drains
+- [deterministic-simulation.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/deterministic-simulation.md): 🎲 deterministic simulation & netcode — fixed-point, labelled RNG, canonical hash, spatial structures
+- [reconciliation-and-ingestion.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/reconciliation-and-ingestion.md): 🧾 reconciliation — identity for id-less records, block → score → solve, subset-sum
+- [money-and-ledgers.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/money-and-ledgers.md): 💰 money & ledgers — minor units, reserve → settle, conservation tests, invariant catalog
+- [scale-ladder.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/scale-ladder.md): 🪜 scale ladder — one box → distributed, app code unchanged, a measured trigger per rung
+- [algorithms-and-data-structures.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/algorithms-and-data-structures.md): 🧠 the catalog — every trick, when to reach for it, who owns it
+- [toolbox.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/system-design/toolbox.md): 🧰 the tools we use, one rule each
+
+## 4. 🛠️ Developer experience
+
+- [developer-experience/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/README.md): the index
+- [dx-scripts.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/dx-scripts.md): 🏃 `bin/setup`, `bin/dev`, `bin/check`
+- [dev-vps.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/dev-vps.md): 🐧 every dev on a Linux VPS with Claude Code (no OS wars)
+- [codegraph.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/codegraph.md): 🕸️ CodeGraph: a knowledge graph of your code for agents
+- [inner-loop.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/inner-loop.md): ⏱️ scoped checks vs the full gate — the loop the agent actually runs
+- [linting-ci.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/linting-ci.md): ✨ Biome · 🔨 Blacksmith CI
+- [ai-first-cicd.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/ai-first-cicd.md): 🤖 AI-first CI/CD — one gate ≡ CI, parity tests, the oldest CI compiler locally, sanitizer symbolizer, gates that aren't tests, a CI triage tool
+- [cheap-cicd.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/cheap-cicd.md): 💸 cheap, fast CI — billing minutes, the measured waste ranked, the third-push trap, change detection that fails closed, merge queues
+- [dependency-updates.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/dependency-updates.md): 📦 two hands — routine updates wait 14 days at the merge gate, a CVE fix ships now; unwatched ecosystems listed, never silent
+- [smart-builds.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/smart-builds.md): 🧠 smart change detection & caching — one detector, build-vs-roll content hashes, per-unit images, cache keys
+- [perf-regression-gates.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/developer-experience/perf-regression-gates.md): 📉 perf gates on counts, not clocks — instructions, allocations, round trips; budgets raised with `measured:` + `why:`
+
+## 5. 🤖 AI agents
+
+- [ai-agents/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/README.md): the index
+- [agent-sdk.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/agent-sdk.md): 🧬 building agents with the AI Agent SDK
+- [orchestration.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/orchestration.md): 🎼 Planner → Worker → Reviewer, AI Task Master, z.ai subs
+- [hive-mind.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/hive-mind.md): 🐝 many agents, one file-set lock: when to hive, worktrees: when, the WHY + 9-point brief, rules from many-agent runs and one ~430-file PR
+- [multi-agent-ops.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/multi-agent-ops.md): 🧰 many agents, one machine — memory ledger, workers = min(CPU, memory), shared vs dedicated-CI mode, core cap, PSI, branch/image hygiene, verify `main` after merge
+- [tools-and-mcp.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/tools-and-mcp.md): 🔧 tool design + MCP integration
+- [mcp-docs-for-agents.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/mcp-docs-for-agents.md): 📖 teach *their* agent to use *your* MCP server — recipes as advice not scripts, the `docs` tool, editable markdown
+- [mcp-write-safety.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/mcp-write-safety.md): 🛡️ MCP writes hosts trust — read/write/delete split + annotations, `live:false` previews, required `confirmed_by_user` on destructive commits
+- [agent-work-limits.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/agent-work-limits.md): 🔓 freedom + access — never cap the work, stall-fence instead, diagnose the terminator
+- [maintainer-token-spend.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/maintainer-token-spend.md): 🪙 AI-maintainer token spend — measure by lane, no-op schedules, same-input reruns, cadence, why a cap is the wrong tool
+- [context-budget.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/context-budget.md): 🧮 standing context, prompt-cache prefix order, hot-reloaded config without a cold cache, lazy surfaces, chunked external results
+- [harness-techniques.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/harness-techniques.md): 🧰 harness techniques — tokens saved on a strong model, a weak model still finishing; meter first, every clip leaves a door
+- [evals.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/evals.md): 📏 evals — capability vs regression, pass@k vs pass^k, graders, run before merge
+- [untrusted-input.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/untrusted-input.md): 🧪 everything an agent reads is data — lethal trifecta, reader/actor split, repo config as executable surface
+- [media-generation.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/media-generation.md): 🎬 images, video, audio & speech via OpenRouter
+
+## 6. ☸️ Infrastructure
+
+- [infrastructure/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/README.md): the index
+- [kubernetes-gitops.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/kubernetes-gitops.md): ☸️ k3s HA + ArgoCD GitOps (for big projects)
+- [single-vps.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/single-vps.md): 📦 One VPS + Compose, empty server to live app — compose file, migrate before the swap, a probe that returns to the last good image, a nightly backup that restores itself, when to move to k3s
+- [servers-and-dns.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/servers-and-dns.md): 🖥️ OVH VPS/dedicated · 🌐 ClouDNS · ✉️ self-hosted mail
+- [sso-zitadel.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/sso-zitadel.md): 🔑 one SSO for many apps (Zitadel + GitHub)
+- [secrets.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/secrets.md): 🔐 sealed-secrets, Vaultwarden, `.env.example`
+- [observability.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/observability.md): 🚨 Sentry error monitoring as an agent work-queue
+- [alerting.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/alerting.md): 🔔 alerts that fire, tested like code — promtool tests, `absent()` companions, backtests, alerts about alerting
+- [deploy-contract.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/deploy-contract.md): 🚦 deploy contract — migrate first under every applier, schema handshake, skew window, rollback runs the older migrate
+- [ops-scripts.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/infrastructure/ops-scripts.md): 🛠️ ops scripts — `--apply` to act, re-runnable, dead-man switch before a lockout risk
+
+## 7. 🎨 Frontend craft
+
+- [frontend-craft/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/README.md): the index
+- [i18n.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/i18n.md): 🌍 internationalization
+- [theming-dark-mode.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/theming-dark-mode.md): 🌗 auto theme & dark mode
+- [dates-money-timezones.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/dates-money-timezones.md): 🕰️ per-user timezones · 💰 money formatting
+- [captcha.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/captcha.md): 🛡️ hCaptcha (and keeping the app AI-testable)
+- [css-scss-craft.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/css-scss-craft.md): 💅 CSS3 + SCSS showcase: animations, gradients, tokens
+- [pwa-offline.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/pwa-offline.md): 📲 PWA, responsive, web workers & offline-first
+- [assets-optimization.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/assets-optimization.md): 🗜️ optimized images/video/WebP & fonts, optimize before commit
+- [seo.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/seo.md): 🔍 SEO: meta, Open Graph, JSON-LD, sitemap, media, Core Web Vitals
+- [design-taste.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/design-taste.md): 🧑‍🎨 anti-AI-slop taste — a distinct direction per app, banned defaults, type/color/layout/motion rules
+- [design-md.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/design-md.md): 🎨 `DESIGN.md` — each app's design identity as a markdown file agents read before building UI
+- [design-review-loop.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/design-review-loop.md): 🔍 critique → audit → polish → harden, screenshot-driven, fresh-context reviewer
+- [design-directions.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/design-directions.md): 🎭 a catalog of distinct directions — palette, type pairing, depth, motion per recipe; siblings pick different ones
+- [motion-and-delight.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/motion-and-delight.md): ✨ motion & delight — what to animate, easing/duration tables, micro-interactions, bolder/quieter dials
+- [ux-copy.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/ux-copy.md): ✍️ UX copy, onboarding & clarity — voice per app, microcopy rules, empty states, cutting words
+- [adaptive-ui.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/adaptive-ui.md): 📐 adaptive UI — responsive, touch, iOS/Material deltas, UI performance
+- [reference-image-design.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/reference-image-design.md): 🖼️ reference-image-first design — generate divergent mockups, then build to match
+- [brand-identity.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/brand-identity.md): 🏷️ brand identity per app — strategy, logo/icon/favicon, OG images, brand kit checklist
+- [accessibility.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/accessibility.md): ♿ WCAG 2.2 AA floor — focus, live regions, forms, keyboard, native mapping, axe + manual
+
+## 8. 🔄 Workflow
+
+- [workflow/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/README.md): the index
+- [project-kickoff.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/project-kickoff.md): 🌱 zero → running project, fast
+- [project-from-zero.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/project-from-zero.md): 🧭 the greenfield order — docs first, then tooling, then code; the stack proposal
+- [bug-sweep.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/bug-sweep.md): 🧹 bug sweeps on a cadence — find the defects yourself, ship them big, prove each in prod
+- [dz-contract.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/dz-contract.md): 🤖 the `.dz/` contract — the maintainer bot's policy file, briefs and their caps, pinned in CI
+- [github-issues-milestones.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/github-issues-milestones.md): 🎫 issues & milestones at agent speed
+- [public-repo.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/public-repo.md): 🚪 a public repo's front door — README order, badges that answer a question, GitHub settings, `llms.txt`, the paste block
+- [output-first.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/output-first.md): 🏁 output, then quality, then speed — the test each process step must pass, security by design instead of ceremony, how doers work
+- [shipping-doctrine.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/shipping-doctrine.md): 🚢 no legacy, no shims, no feature flags, no prod A/B — one path, replaced completely
+- [opportunistic-improvement.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/opportunistic-improvement.md): 🎯 take the opportunity — fold in what rides a cost already paid; never schema, id schemes, renames or money code; never add risk to a cutover
+- [data-risk-ladder.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/data-risk-ladder.md): 🪜 the data-risk ladder — stop writers, prove zero writes, back up, verify by restore, switch; restore service first, then fix forward
+- [decision-records.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/decision-records.md): 🧭 one record per one-way door — rejected options written down so agents stop re-proposing them
+- [changelog.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/changelog.md): 📜 a changelog is an index once it grows — one file per release, per-PR fragments, `bin/bump` validates before it writes
+- [release-stability.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/release-stability.md): 📦 semver as a promise a script keeps — for code others install: one major per 90 days, deprecate first, OIDC publishing
+- [project-health.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/project-health.md): 🩺 project health — a table of commands, three verdicts, "cannot tell" is never green

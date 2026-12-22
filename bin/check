@@ -66,6 +66,7 @@ start docs "$repo_root/bin/check-docs" "$root"
 if [[ $root == "$repo_root" ]]; then
     start public-tree-self-test "$repo_root/bin/check-public-tree" --self-test
     start public-tree "$repo_root/bin/check-public-tree"
+    start llms-txt "$repo_root/bin/llms-txt" --check "$root"
 fi
 if [[ $run_tests -eq 1 ]]; then
     start test "$repo_root/bin/test"

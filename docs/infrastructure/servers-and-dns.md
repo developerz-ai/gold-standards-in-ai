@@ -52,7 +52,7 @@ Hosts are cattle; the **image is the artifact**. Store images in a registry and 
 - **Mesh VPN** (e.g. Headscale/WireGuard) for **server-to-server** traffic only (app → database over internal IPs).
 - **Humans don't join the mesh.** Internal UIs are public but **SSO-gated** (Zitadel + MFA is the perimeter) → [sso-zitadel.md](sso-zitadel.md).
 - Dev VPSes stay off-mesh, reachable via `ProxyJump bastion`.
-- **UFW per host:** 22 everywhere; 80/443 only on the public ingress node; mail ports only on the mail host; VPN port only on mesh hosts.
+- **UFW per host** (it does not filter ports Docker publishes: bind those to `127.0.0.1` or do not publish them → [single-vps](single-vps.md#-server-firewall-secrets)): 22 everywhere; 80/443 only on the public ingress node; mail ports only on the mail host; VPN port only on mesh hosts.
 
 ## DNS — ClouDNS
 Manage DNS as code through a script, not a console:
