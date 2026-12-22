@@ -64,12 +64,13 @@ await db.transaction(async (tx) => {
 });
 
 // worker: one key = one address and one body, saved before the first try
+const about = `receipt:${orderId}`;                                    // a resend asked for by a person has its own
+if (await mailSends.wasSent(about)) return { outcome: "sent" };        // a replay, whatever the address is now
 const order = await orders.get(orderId);
 const to = await recipientOf(order);                                   // now, on every try: it may have changed
 if (await suppressions.blocks(to, receipt.class)) return { outcome: "suppressed" };
-const key = `receipt:${order.id}:${sha256(to).slice(0, 16)}`;          // a new address is a new mail, never a retry
+const key = `${about}:${sha256(to).slice(0, 16)}`;                     // not sent yet, new address: a new mail
 const mail = await mailSends.getOrCreate(key, () => ({ to, ...render(receipt, order) }));   // unique (key)
-if (mail.sentAt) return { outcome: "sent" };                           // a replay after success
 await mailer.send(mail, { idempotencyKey: key });
 await mailSends.markSent(key);                                         // one update: set sent_at, drop the body
 ```
@@ -167,7 +168,7 @@ test("a reset request mails one link", async () => {
 ```
 
 - Unit tests use an in-memory driver with the same interface. Mailpit proves the SMTP path and serves the browser journey: sign up, open the mail, click the link → [testing.md](testing.md#-e2e--committed-journeys-not-ad-hoc-clicking).
-- Also test: rolled-back transaction → no mail · job run twice → one mail · suppressed address → no mail · unsubscribe, then hard bounce → `security` mail blocked too · address changed between two tries → nothing more to the old one, one mail to the new · job replayed after success → no second mail · `GET` unsubscribe changes nothing · `security` mail carries no unsubscribe header.
+- Also test: rolled-back transaction → no mail · job run twice → one mail · suppressed address → no mail · unsubscribe, then hard bounce → `security` mail blocked too · address changed between two tries → nothing more to the old one, one mail to the new · job replayed after success, address changed or not → no second mail · `GET` unsubscribe changes nothing · `security` mail carries no unsubscribe header.
 - Capture proves content, not delivery. Before launch, send to a real Gmail and Outlook inbox and read `Authentication-Results`: `spf=pass dkim=pass dmarc=pass`.
 
 ## 🚨 Alert on

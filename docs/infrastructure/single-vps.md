@@ -165,8 +165,8 @@ serve() { # swap, then prove the public URL answers with this image's build id
   want="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")"
   docker compose up -d --no-deps --wait --wait-timeout 120 app caddy || return 1
   for _ in {1..30}; do # status and build id: a 503 or a redirect carries the right id too
-    got="$(curl -sS -m 5 -o /dev/null -w '%{http_code} %header{x-build-id}' "https://$domain/readyz")" || true
-    [[ -n $want && $got == "200 $want" ]] && return 0
+    if got="$(curl -sS -m 5 -o /dev/null -w '%{http_code} %header{x-build-id}' "https://$domain/readyz")" &&
+      [[ -n $want && $got == "200 $want" ]]; then return 0; fi
     sleep 2
   done
   echo "probe: want=$want got=$got" >&2; return 1

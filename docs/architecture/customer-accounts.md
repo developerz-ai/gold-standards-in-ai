@@ -146,7 +146,7 @@ Over the limit: the same `202`, no mail, one log line. Failed sign-ins and faile
 
 | Provider says | Do |
 |---|---|
-| Known `(provider, sub)` | sign in that user, whatever the email says today, through `startSession`: suspended stays out |
+| Known `(provider, sub)` | sign in that user, whatever the email says today: find the identity, lock its user row, **find it again**, then `startSession`. An email change may have dropped it in between; suspended stays out |
 | New `sub`, no account has that address, and Google owns the mailbox: `@gmail.com`, or `email_verified: true` with `hd` set | `openAccount(…, { onlyNew: true })`, then insert the identity, in one transaction |
 | New `sub`, an account **has** that address (`AccountExistsError`) | sign in to that account first, by link or passkey; link from inside. A company gives a leaver's address to the next person, with a new `sub` |
 | New `sub`, any other address, verified or not | create and link nothing; offer the mailed link, then link the identity. [Google checked that inbox once](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), and it may have a new owner |
@@ -205,7 +205,7 @@ await writeFile("tmp/auth/state.json", JSON.stringify({ cookies: [cookie], origi
 | Open a forwarded or replaced invitation | no membership in that org |
 | Sign in with an unverified provider address; a known `sub` with a new address | nothing created; the same user |
 | A new `sub` on an address that has an account; a known `sub` of a suspended user | nothing linked, no session; no session |
-| A mailed sign-up commits while the OAuth sign-up for that address is waiting; a suspension commits while a sign-in waits | no identity, no session; no session |
+| A mailed sign-up commits while the OAuth sign-up for that address is waiting; a suspension, or an email change, commits while a known `sub` waits | no identity, no session; no session |
 | `POST` the library's password sign-up route | refused, 0 users |
 | Reset a password; remove a member; two owners leave at once; one owner schedules deletion, then the other leaves | 0 sessions; 0 sessions in that org; one is refused; the second is refused |
 | Insert `Ana@Example.com`, or a session with no membership, by hand | Postgres refuses |

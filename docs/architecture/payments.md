@@ -185,14 +185,14 @@ stripe trigger customer.subscription.updated
 | Merge gate | a fake provider at the seam, signed fixtures, no network → [testing.md](testing.md#-fake-the-outside-run-the-inside-for-real) |
 | Nightly, sandbox | **test clocks**: renewals in minutes. 3 customers per clock, 3 subscriptions each, 2 billing intervals per step, deleted after 30 days, left out of list calls. CI holds a sandbox key, readable from `main` only |
 
-Must pass: tampered body → `400` · the same event three times at once → one job · **events replayed in reverse → same entitlement** · 40 events for one customer, all in before the first read ends → at most 2 reads · a dispute event after a newer read → still applied · wrong `livemode` → `refused`, no job · endpoint off for a whole renewal → reconciliation restores it · card fails, then recovers · card never recovers · refund fails late · dispute lost.
+Must pass: tampered body → `400` · the same event three times at once → one job · **events replayed in reverse → same entitlement** · 40 subscription events for one customer, all in before the first read ends → at most 2 reads · a dispute event after a newer read → still applied · wrong `livemode` → `refused`, no job · endpoint off for a whole renewal → reconciliation restores it · card fails, then recovers · card never recovers · refund fails late · dispute lost.
 
 ## 🌙 Reconcile
 
 | Pass | Reads | Does |
 |---|---|---|
 | Every 15 min | the provider's event list from the last finished window, minus 1 h | receives missing ids through the same code; retries rows stuck in `received`. Stripe keeps events 30 days |
-| Daily, state | every customer you made, every subscription **and** every open dispute; the endpoint's status, API version and event list | a difference → log each field, enqueue `apply-billing` with `drift:<date>` as the event id and a fresh `rev` |
+| Daily, state | every customer you made, every subscription **and** every open dispute; the endpoint's status, API version and event list | a difference → log each field, enqueue `apply-billing` with `drift:<date>` as the event id and a fresh `rev`. Per dispute that differs, open here **or** there: its own job, `drift:<date>:<disputeId>`, with the `disputeId` |
 | Daily, money | charges, fees, refunds, payouts against the ledger | reports only → [matching](../system-design/reconciliation-and-ingestion.md#-matching-block--score--solve) |
 
 The entitlement is a copy, so reading it again is safe. The ledger is a record: [detect, never repair](../system-design/money-and-ledgers.md#-nightly-invariant-catalog--detect-never-repair).
