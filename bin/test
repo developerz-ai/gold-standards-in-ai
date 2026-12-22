@@ -474,5 +474,26 @@ printf '# Inside\n' > "$root/shared.md"
 printf '[Out](../shared.md#outside)\n[Not in](../shared.md#inside)\n' >> "$root/README.md"
 assert_validation 'fragment outside the root is read outside the root' 1 './README.md ../shared.md#inside dead anchor'
 
+# '..' is resolved by the filesystem, never by editing the path: through a
+# symlinked directory it leads to the link target's parent.
+new_fixture
+mkdir -p "$root/real/sub"
+ln -s real/sub "$root/alias"
+printf '# Real\n' > "$root/real/README.md"
+printf '[Real](alias/../README.md#real)\n[Root](alias/../README.md#fixture)\n' >> "$root/README.md"
+assert_validation 'fragment through a symlink resolves on the filesystem' 1 './README.md alias/../README.md#fixture dead anchor'
+
+# A file's last line counts when it has no newline: its link is checked, and
+# its heading and HTML anchor are offered.
+new_fixture
+printf '[Missing](missing.md)' >> "$root/README.md"
+assert_validation 'broken link on an unterminated last line' 1 './README.md missing.md'
+
+new_fixture
+printf '# One\n\n## Last' > "$root/heading.md"
+printf '# Two\n\n<a name="last"></a>' > "$root/anchor.md"
+printf '[Heading](heading.md#last)\n[Anchor](anchor.md#last)\n' >> "$root/README.md"
+assert_validation 'anchors on an unterminated last line resolve' 0 ''
+
 printf '%s passed; %s failed\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]

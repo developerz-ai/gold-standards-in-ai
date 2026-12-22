@@ -42,7 +42,8 @@ load_anchors() {
     [[ -z ${anchors[$file]+set} ]] || return 0
     local -A emitted=()
     if [[ -f $file ]]; then
-        while IFS= read -r line; do
+        # `|| -n`: a last line with no newline is still a line.
+        while IFS= read -r line || [[ -n $line ]]; do
             if [[ $line =~ ^#{1,6}[[:space:]]+(.*)$ ]]; then
                 text=${BASH_REMATCH[1]}
                 # drop a trailing closing sequence of '#'s and surrounding blanks
@@ -92,7 +93,7 @@ while IFS= read -r file; do
             diagnostics+=("$file")
     fi
 
-    while IFS= read -r line; do
+    while IFS= read -r line || [[ -n $line ]]; do
         while [[ $line =~ \]\(([^\)]*)\)(.*)$ ]]; do
             link=${BASH_REMATCH[1]}
             line=${BASH_REMATCH[2]}
@@ -115,11 +116,6 @@ while IFS= read -r file; do
             fi
             [[ -n $fragment ]] || continue
             # The target exists; the fragment must match a heading in it.
-            # One spelling per file, so each target's headings are read once. Only
-            # a named directory collapses: './../x' leaves the tree and stays.
-            while [[ $target =~ ^(.*/)[[:alnum:]][^/]*/\.\./(.*)$ ]]; do
-                target=${BASH_REMATCH[1]}${BASH_REMATCH[2]}
-            done
             load_anchors "$target"
             [[ ${anchors[$target]} == *$'\n'"$fragment"$'\n'* ]] ||
                 diagnostics+=("$file $link dead anchor")
