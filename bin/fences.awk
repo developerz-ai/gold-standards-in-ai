@@ -51,9 +51,12 @@ FNR == 1 {
         else if (text ~ /^<!\[CDATA\[/) raw = "]]>"
         else if (low ~ /^<\?/) raw = "?>"
         else if (low ~ /^<![a-z]/) raw = ">"
-        else if (low ~ /^<(pre|script|style|textarea)([ \t>]|$)/) raw = "</"
+        else if (low ~ /^<(pre|script|style|textarea)([ \t>]|$)/) {
+            match(low, /^<[a-z]+/)
+            raw = "</" substr(low, 2, RLENGTH - 1) ">" # GitHub takes any of the four: stricter here
+        }
     }
-    if (raw == "</" ? low ~ /<\/(pre|script|style|textarea)>/ : raw != "" && index(low, raw)) raw = ""
+    if (raw != "" && index(low, raw)) raw = ""
     prev = text
     if (!lint) print
 }

@@ -50,7 +50,7 @@ A long run re-reads its history on every step, so the cache decides the bill. Pr
 
 | Signal | Answer |
 |---|---|
-| 3rd identical call with the same result, clocks and counters left out | a reminder in the result |
+| 3rd identical call with the same result, clocks and heartbeats left out; a count of finished work is progress | a reminder in the result |
 | 8th | refused |
 | a real change of state, any file edited, a new commit, a user message, a compaction | **the count starts over**: a coordinator running the same check after each worker is not stuck |
 | a **foreground** command with no output for 2 min, or for the limit its call set | killed for silence, never for total time; a background one is reported as quiet, not killed → [shell-tool.md](shell-tool.md) |

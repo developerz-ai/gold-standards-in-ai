@@ -597,6 +597,9 @@ assert_fence 'a fence inside CDATA is refused' \
 assert_fence 'another mark inside a comment does not end it' \
     './README.md:5 fence: opens inside HTML; put a blank line between' \
     '<!--\n]]>\n</pre>\n\n```\n-->\n[gone](docs/gone.md)\n```\n'
+assert_fence 'a script is not ended by another closing tag' \
+    './README.md:4 fence: opens inside HTML; put a blank line between' \
+    '<script>\n</style>\n\n```\n</script>\n[gone](docs/gone.md)\n```\n'
 new_fixture
 printf '<Scripture>\n\n```text\n[no](docs/no.md)\n```\n\n<![cdata[\n\n```text\n[no](docs/no.md)\n```\n' > "$root/README.md"
 assert_validation 'a tag that only starts like raw HTML ends at the blank line' 0 ''

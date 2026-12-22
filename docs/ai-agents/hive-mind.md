@@ -95,17 +95,19 @@ wave 1: explore  ─▶ reports ─▶ wave 2: fix ─▶ reports ─▶ wave 3:
 - **Read-only agents have their own limit.** They write nothing, so they do not count as writers, but each is a session no ledger sees. Brief them: one command at a time, bounded output, no build, test, typecheck or index run.
 - **Working-tree-diffing "changed"/"affected" commands are WRONG inside a hive.** They diff the tree against `origin/main` — and that tree holds *every* agent's uncommitted work. Each "scoped" run expands to nearly the whole repo, N of them run at once, and they contend on one test DB. As of 2026-07 this turned 2-minute checks into 30-minute ones on a real sweep. Use an explicit path-scoped command instead (`check <files>`, `test <file>`).
 - **Shared fixtures bite.** One test DB, one port, one build/`target/` dir, one browser profile: concurrent suites `TRUNCATE` under each other and surface as wandering failures naming tables the suite never writes — even a mid-run auth 401. Read any such failure with this in mind *before* believing it, including in your own final gate.
-- **The coordinator proves one agent's change against a clean tree, without a worktree.** A copy with its own one-commit history, because a gate that lists files with git sees none without it:
+- **The coordinator proves one agent's change against a clean tree, without a worktree.** A local clone, not `git archive`: that one leaves out `export-ignore` files, and a gate that lists files with git sees none.
   ```bash
-  # once, outside the checkout; the base stays pinned when HEAD moves
-  base="$(git rev-parse HEAD)" && dir="$(mktemp -d)" && git archive "$base" | tar x -C "$dir" && git -C "$dir" init -q && git -C "$dir" add -A &&
-    git -C "$dir" -c user.name=check -c user.email=check@localhost commit -qm base
-  # every run: back to the base (ignored build output stays), then the whole change, deletions included
-  : "${dir:?}"   # never drop this line: `git -C ""` is the checkout you stand in
-  git -C "$dir" reset -q --hard && git -C "$dir" clean -fdq
-  git diff --binary "$base" -- src/billing | git -C "$dir" apply --allow-empty
-  git ls-files -o --exclude-standard -z -- src/billing | tar c --null -T - | tar x -C "$dir"
-  git -C "$dir" add -A && (cd "$dir" && bin/check)
+  # once, from the repo root; the base stays pinned when HEAD moves
+  base="$(git rev-parse HEAD)" && dir="$(mktemp -d)" &&
+    git clone -q --shared . "$dir" && git -C "$dir" checkout -q --detach "$base"
+  # every run: back to the base (ignored build output stays), then the whole change, deletions included.
+  # `&&`, not `set -e`: a harness that runs your lines inside `… && …` switches `set -e` off
+  ( set -o pipefail
+    : "${base:?}" "${dir:?}" &&     # never drop this line: `git -C ""` is the checkout you stand in
+    git -C "$dir" reset -q --hard "$base" && git -C "$dir" clean -fdq &&
+    git diff --binary "$base" -- src/billing | git -C "$dir" apply --allow-empty &&
+    git ls-files -o --exclude-standard -z -- src/billing | tar c --null -T - | tar x -C "$dir" &&
+    git -C "$dir" add -A && cd "$dir" && bin/check )
   ```
 - **Give each agent its own fixture — it is usually nearly free.** Postgres clones a migrated database via `CREATE DATABASE … TEMPLATE` in milliseconds; Redis-wire stores hand out numbered DBs. Put the per-agent `DATABASE_URL` / port / dir **in the brief**, rather than letting N agents share one and clear it under each other. Cheaper than debugging the wandering failure once.
 
