@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One gate: Markdown validation and its regression tests. Silent on success.
+# One gate: docs, public tree, llms.txt and their regression tests. On success it
+# prints only what the public-tree guard read.
 #
 # Usage: bin/check [--docs-only] [root]
 #   root         tree to grade (default: the repo root)
@@ -66,6 +67,11 @@ start docs "$repo_root/bin/check-docs" "$root"
 if [[ $root == "$repo_root" ]]; then
     start public-tree-self-test "$repo_root/bin/check-public-tree" --self-test
     start public-tree "$repo_root/bin/check-public-tree"
+fi
+# Any checkout of this repository, known by its files: a renamed heading must turn the gate red,
+# not switch the step off. A small fixture tree has neither file.
+if [[ $root == "$repo_root" || -e $root/bin/check || -e $root/bin/check-docs || -e $root/llms.txt ]]; then
+    start llms-txt "$repo_root/bin/llms-txt" --check "$root"
 fi
 if [[ $run_tests -eq 1 ]]; then
     start test "$repo_root/bin/test"

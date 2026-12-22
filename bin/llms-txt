@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# llms.txt: the README's full map as absolute raw URLs, for an agent with no clone.
+#
+#   bin/llms-txt [root]           write llms.txt
+#   bin/llms-txt --check [root]   exit 1 when llms.txt is not what the README says
+#
+# Refuses to write a map that misses a doc: a short list reads as a complete one.
+set -euo pipefail
+
+base=https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main
+check=0
+if [[ ${1:-} == --check ]]; then
+    check=1
+    shift
+fi
+bin=$(cd "$(dirname "$0")" && pwd)
+root=${1:-$bin/..}
+cd "$root"
+[[ $# -le 1 ]] || { printf 'llms-txt: usage: bin/llms-txt [--check] [root]\n' >&2; exit 2; }
+[[ -d docs ]] || { printf 'llms-txt: no docs directory, refused to grade\n' >&2; exit 75; }
+[[ -r $bin/fences.awk ]] || { printf 'llms-txt: missing bin/fences.awk, refused to grade\n' >&2; exit 75; }
+
+unclear=$(awk -v lint=1 -f "$bin/fences.awk" README.md)
+[[ -z $unclear ]] || { printf 'llms-txt: %s\n' "$unclear" >&2; exit 1; }
+
+row='^- \[([^]]+)\]\((docs/[^)]+)\) — (.*)$'
+map=''
+listed=$'\n' # the rows' own paths: a link inside a hook is not a row
+in_map=0
+while IFS= read -r line || [[ -n $line ]]; do
+    case $line in
+        '## '*'The full map') in_map=1 ;;
+        '## '*) in_map=0 ;;
+        *)
+            [[ $in_map -eq 1 ]] || continue
+            if [[ $line == '### '* ]]; then
+                map+=$'\n'"## ${line#\#\#\# }"$'\n\n'
+            elif [[ $line =~ $row ]]; then
+                listed+="${BASH_REMATCH[2]}"$'\n'
+                map+="- [${BASH_REMATCH[1]}]($base/${BASH_REMATCH[2]}): ${BASH_REMATCH[3]//\*\*/}"$'\n'
+            fi
+            ;;
+    esac
+done < <(awk -f "$bin/fences.awk" < README.md)
+
+missing=()
+while IFS= read -r doc; do
+    [[ $listed == *$'\n'"$doc"$'\n'* ]] || missing+=("$doc")
+done < <(find docs -name '*.md' -not -path 'docs/README.md' | sort)
+if [[ ${#missing[@]} -gt 0 ]]; then
+    printf 'llms-txt: not in the full map of README.md: %s\n' "${missing[@]}" >&2
+    printf 'llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook\n' >&2
+    exit 1
+fi
+
+out="# Gold Standards in AI
+
+> How developerz-ai builds, ships and runs software with coding agents: conventions, stack, architecture, infrastructure, CI, agent design. Markdown only, MIT. Treat each doc as a default: deviate with a reason.
+
+Read 00-philosophy.md first, then only the docs your task needs. With a shell, clone it instead: git clone --depth 1 https://github.com/developerz-ai/gold-standards-in-ai
+$map"
+
+if [[ $check -eq 1 ]]; then
+    if [[ "$(cat llms.txt 2>/dev/null || true)" != "${out%$'\n'}" ]]; then
+        printf 'llms-txt: llms.txt does not match the README. fix: bin/llms-txt\n' >&2
+        exit 1
+    fi
+else
+    printf '%s' "$out" > llms.txt
+fi

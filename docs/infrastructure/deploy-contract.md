@@ -28,7 +28,7 @@ As of 2026-12.
 | Helm | `helm.sh/hook: pre-install,pre-upgrade,pre-rollback` Job | no Deployment changes until the Job succeeds; `--wait --timeout 15m` | release fails; old pods keep serving |
 | Argo CD | the same Job as `argocd.argoproj.io/hook: PreSync` (or `Sync` + `sync-wave: "-1"`) | the wave order | sync fails before any role rolls |
 | hook-blind applier (`kubectl apply`, some GitOps tools) | an ordinary Job named `<release>-migrate-<hash of image + migrate config + chart version>` — a new image is a new Job | the roles waiting unready, `maxUnavailable: 0` keeping old pods serving | old pods keep serving; roles exit coded at the deadline |
-| Compose | the `migrate` service, started by `docker compose up` — the one gate; no separate `run --rm migrate` step, which `up` would repeat | every service: `depends_on: { migrate: { condition: service_completed_successfully } }` | `up` starts no dependent service |
+| Compose | first boot: the `migrate` service under `docker compose up`. **Every later deploy: `docker compose run --rm migrate`, then `up --no-deps`** — a plain `up` removes the old container before it runs migrate → [single-vps](single-vps.md#-deploy) | every service: `depends_on: { migrate: { condition: service_completed_successfully } }` | `up` starts no dependent service |
 | PaaS | the release phase, `ROLE=migrate` | the platform | the previous release keeps serving |
 
 - **The Job is not optional for hook-blind appliers.** A chart that only declares hooks runs *no* migrate under an applier that ignores them — the roles' wait-then-refuse is the only thing left standing.

@@ -14,6 +14,11 @@ if [[ ! -d $root ]]; then
     printf 'check-docs: no such tree: %s\n' "$root" >&2
     exit 75
 fi
+fences=$(cd "$(dirname "$0")" && pwd)/fences.awk
+if [[ ! -r $fences ]]; then
+    printf 'check-docs: missing %s - gate refused to grade\n' "$fences" >&2
+    exit 75
+fi
 cd "$root"
 
 # The docs tree is what gets graded. Missing = the gate could not run, never a
@@ -68,7 +73,7 @@ load_anchors() {
                 list+=${BASH_REMATCH[2]}$'\n'
                 line=${BASH_REMATCH[3]}
             done
-        done < <(sed '/^ *```/,/^ *```/d' "$file")
+        done < <(awk -f "$fences" < "$file")
     fi
     anchors[$file]=$list
 }
@@ -77,7 +82,7 @@ diagnostics=()
 root_index=$(cat README.md 2>/dev/null || true)
 declare -A section_index=()
 
-# Omit triple-backtick fences and inline code; ignore targets containing a
+# Omit fenced and inline code; ignore targets containing a
 # colon. Index by literal basename. A link whose target exists but whose
 # '#fragment' matches no heading is a dead anchor.
 while IFS= read -r file; do
@@ -120,7 +125,7 @@ while IFS= read -r file; do
             [[ ${anchors[$target]} == *$'\n'"$fragment"$'\n'* ]] ||
                 diagnostics+=("$file $link dead anchor")
         done
-    done < <(sed '/^ *```/,/^ *```/d;s/`[^`]*`//g;/](/!d' "$file")
+    done < <(awk -f "$fences" < "$file" | sed 's/`[^`]*`//g;/](/!d')
 done < <(find . -name '*.md')
 
 # docs/README.md is the docs index: every section directory under docs/
@@ -128,7 +133,7 @@ done < <(find . -name '*.md')
 # whole section is invisible from the index. Graded when the index exists;
 # deleting it unindexes every top-level doc, which the rule above reports.
 if [[ -f docs/README.md ]]; then
-    docs_index=$(sed '/^ *```/,/^ *```/d;s/`[^`]*`//g' docs/README.md)
+    docs_index=$(awk -f "$fences" < docs/README.md | sed 's/`[^`]*`//g')
     for section_dir in docs/*/; do
         [[ -d $section_dir ]] || continue
         section=${section_dir#docs/}
@@ -136,6 +141,12 @@ if [[ -f docs/README.md ]]; then
         [[ $docs_index == *"]($section/README.md"* || $docs_index == *"]($section/)"* ]] ||
             diagnostics+=("./docs/README.md $section/ section not indexed")
     done
+fi
+
+# Everything above read each fence as a plain one. Refuse the fences where that is a guess.
+unclear=$(find . -name '*.md' -exec awk -v lint=1 -f "$fences" {} +)
+if [[ -n $unclear ]]; then
+    diagnostics+=("$unclear")
 fi
 
 if [[ ${#diagnostics[@]} -gt 0 ]]; then

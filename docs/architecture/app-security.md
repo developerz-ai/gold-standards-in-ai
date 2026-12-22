@@ -90,7 +90,7 @@ Lists are the same rule: a list endpoint scoped by the repo never returns anothe
 
 ## 🍪 Sessions, CSRF, headers
 
-Behind-login apps are SPAs ([frontend-solidjs.md](../stack/frontend-solidjs.md)); the API does the Zitadel OIDC code flow (PKCE) server-side and hands the browser an **opaque session id** — tokens stay on the server (session record in Dragonfly).
+Behind-login apps are SPAs ([frontend-solidjs.md](../stack/frontend-solidjs.md)); the API does the Zitadel OIDC code flow (PKCE) server-side and hands the browser an **opaque session id** — tokens stay on the server (session record in Dragonfly). That is the shape for staff apps behind SSO; customer sessions sit in Postgres, so removing a member ends them in the same commit → [customer-accounts](customer-accounts.md#-tables--the-rules-live-here).
 
 ```ts
 // apps/api/src/middleware/security.ts

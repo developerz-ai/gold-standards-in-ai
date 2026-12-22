@@ -44,7 +44,7 @@ Same shape every time so the agent learns one repo and knows them all:
 | `.claude/` | Skills, commands, agents, settings | [../writing-for-agents/skills-commands-agents.md](../writing-for-agents/skills-commands-agents.md) |
 | `biome.json` + CI | Format/lint + the green-gate pipeline | [../developer-experience/linting-ci.md](../developer-experience/linting-ci.md) |
 
-After scaffold, `bin/setup && bin/dev` should boot the stack with zero manual steps.
+After scaffold, `bin/setup && bin/dev` should boot the stack with zero manual steps. A public repo also gets its [front door](public-repo.md) on day one.
 
 ## The `planx` pattern — multi-file execution plans
 

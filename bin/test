@@ -193,7 +193,7 @@ Inline `[Missing](inline-missing.md)` example.
 [Missing](fenced-missing.md)
 ```
    ```markdown
-[Missing](indented-fenced-missing.md)
+   [Missing](indented-fenced-missing.md)
    ```
 MARKDOWN
 assert_validation 'inline and fenced code examples ignored' 0 ''
@@ -203,7 +203,8 @@ cat >> "$root/README.md" <<'MARKDOWN'
 ```markdown
 [Missing](fenced-missing.md)
 MARKDOWN
-assert_validation 'unterminated code fence suppresses following links' 0 ''
+assert_validation 'unterminated code fence is refused, not read to the end' 1 \
+    './README.md:2 fence: never closed'
 
 new_fixture
 cat >> "$root/README.md" <<'MARKDOWN'
@@ -494,6 +495,121 @@ printf '# One\n\n## Last' > "$root/heading.md"
 printf '# Two\n\n<a name="last"></a>' > "$root/anchor.md"
 printf '[Heading](heading.md#last)\n[Anchor](anchor.md#last)\n' >> "$root/README.md"
 assert_validation 'anchors on an unterminated last line resolve' 0 ''
+
+# bin/llms-txt: generated from the README's full map, refused when stale or short.
+llms_fixture() {
+    new_fixture
+    printf '\n## The full map\n\n### One\n- [topic.md](docs/topic.md) — **the** hook\n\n## After\n- [no.md](docs/no.md) — outside the map\n' >> "$root/README.md"
+    printf '# Topic\n' > "$root/docs/topic.md"
+}
+assert_llms() {
+    local name=$1 expected_status=$2 expected_output=$3 output status=0
+    shift 3
+    output=$(bash "$repo_root/bin/llms-txt" "$@" "$root" 2>&1) || status=$?
+    assert_result "$name" "$expected_status" "$expected_output" "$status" "$output"
+}
+
+llms_fixture
+assert_llms 'llms.txt missing is stale' 1 \
+    'llms-txt: llms.txt does not match the README. fix: bin/llms-txt' --check
+assert_llms 'llms.txt is written' 0 ''
+assert_llms 'llms.txt fresh from the README passes' 0 '' --check
+assert_result 'llms.txt holds the map and nothing after it' 0 \
+    '- [topic.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/topic.md): the hook' \
+    0 "$(grep '^- ' "$root/llms.txt")"
+
+llms_fixture
+rm "$root/docs/topic.md" && rmdir "$root/docs"
+assert_llms 'llms.txt refuses to grade a missing docs tree' 75 \
+    'llms-txt: no docs directory, refused to grade' --check
+
+llms_fixture
+printf '# Lost\n' > "$root/docs/lost.md"
+assert_llms 'a doc missing from the map is refused' 1 \
+    'llms-txt: not in the full map of README.md: docs/lost.md
+llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
+
+llms_fixture
+printf '# Lost\n' > "$root/docs/lost.md"
+sed -i.bak 's|the\*\* hook|the** hook, see https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/lost.md and (https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/lost.md)|' "$root/README.md"
+assert_llms 'a link inside a hook is not a map row' 1 \
+    'llms-txt: not in the full map of README.md: docs/lost.md
+llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
+
+new_fixture
+printf '# Topic\n' > "$root/docs/topic.md"
+# shellcheck disable=SC2016 # the backticks are Markdown
+printf '\n## The full map\n\n```text\n- [no.md](docs/no.md) — an example\n```\n- [topic.md](docs/topic.md) — the hook\n' >> "$root/README.md"
+assert_llms 'a fenced example row is not a map row' 0 ''
+assert_result 'llms.txt leaves fenced examples out' 0 \
+    '- [topic.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/topic.md): the hook' \
+    0 "$(grep '^- ' "$root/llms.txt")"
+
+# The gate grades llms.txt of the checkout it was given, not only of its own.
+printf '[topic.md](topic.md)\n' >> "$root/docs/README.md"
+assert_gate 'gate passes another checkout with a fresh llms.txt' 0 ''
+printf 'stale\n' > "$root/llms.txt"
+assert_gate 'gate refuses another checkout with a stale llms.txt' 1 \
+    'llms-txt: llms.txt does not match the README. fix: bin/llms-txt'
+sed -i.bak 's/The full map/The whole map/' "$root/README.md"
+assert_gate 'gate refuses another checkout whose map heading was renamed' 1 \
+    'llms-txt: not in the full map of README.md: docs/topic.md
+llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
+
+mkdir "$root/bin" && : > "$root/bin/check-docs" && rm "$root/llms.txt"
+assert_gate 'gate refuses another checkout that lost llms.txt' 1 \
+    'llms-txt: not in the full map of README.md: docs/topic.md
+llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
+
+# A fence whose end depends on the list or HTML around it is refused: read wrongly, it hides a link.
+# shellcheck disable=SC2016 # the backticks are Markdown
+{
+assert_fence() {
+    local name=$1 expected=$2
+    new_fixture
+    printf '%b' "$3" > "$root/README.md"
+    assert_validation "$name" 1 "$expected"
+}
+assert_fence 'an indented code line is not taken for a fence' \
+    './README.md docs/gone.md
+./README.md:5 fence: this line is inside one and indented less than it' \
+    'text\n\n    ```\n\n[gone](docs/gone.md)\n'
+assert_fence 'a fence closed deeper than it opened is refused' \
+    './README.md docs/gone.md
+./README.md:5 fence: the closing mark is not under the opening one' \
+    '- item\n\n  ```text\n  [no](docs/no.md)\n    ```\n\n[gone](docs/gone.md)\n'
+assert_fence 'an unindented line inside an indented fence is refused' \
+    './README.md docs/gone.md
+./README.md:4 fence: this line is inside one and indented less than it
+./README.md:6 fence: this line is inside one and indented less than it' \
+    '- - -\n\n  ```text\nsample\n  ```\n[gone](docs/gone.md)\n'
+assert_fence 'a fence on a list marker line is refused' \
+    './README.md docs/gone.md
+./README.md:1 fence: on the same line as a list marker' \
+    '- ```text\n\n[gone](docs/gone.md)\n'
+assert_fence 'a fence that is never closed is refused' './README.md:1 fence: never closed' \
+    '```text\n[gone](docs/gone.md)\n'
+assert_fence 'a fence closes in a CRLF file' './README.md docs/gone.md' \
+    '```text\r\n[no](docs/no.md)\r\n```\r\n[gone](docs/gone.md)\r\n'
+new_fixture
+printf -- '- item\n\n\t```text\n\t[no](docs/no.md)\n\t```\n- item\n  ```text\n  [no](docs/no.md)\n  ```\n' > "$root/README.md"
+assert_validation 'plain fences in a list, by tab or spaces, are examples' 0 ''
+}
+
+# A longer fence holds a shorter one, and ~~~ is a fence too: both scripts read them as GitHub does.
+new_fixture
+printf '# Topic\n' > "$root/docs/topic.md"
+printf '[topic.md](topic.md)\n' >> "$root/docs/README.md"
+# shellcheck disable=SC2016 # the backticks are Markdown
+printf '\n````text\n```\n[gone](docs/a.md)\n````\n\n## The full map\n\n````text\n```\n- [no.md](docs/no.md) — an example\n````\n~~~markdown\n```\n- [tilde.md](docs/tilde.md) — an example\n~~~\n- [topic.md](docs/topic.md) — the hook\n' >> "$root/README.md"
+assert_llms 'rows inside longer and tilde fences are not map rows' 0 ''
+assert_result 'the real row after nested fences is the only one' 0 \
+    '- [topic.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/topic.md): the hook' \
+    0 "$(grep '^- ' "$root/llms.txt")"
+assert_gate 'links inside longer and tilde fences are not checked' 0 ''
+# shellcheck disable=SC2016 # the backticks are Markdown
+printf '\n````text\n```\n````\n[after](docs/after.md)\n' >> "$root/README.md"
+assert_validation 'a broken link after a nested fence is still found' 1 './README.md docs/after.md'
 
 printf '%s passed; %s failed\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]

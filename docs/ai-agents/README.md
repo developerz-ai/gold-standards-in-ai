@@ -17,7 +17,7 @@ Patterns for building agents — the systems that *do the work* — with the AI 
 | [harness-techniques.md](harness-techniques.md) | 🧰 Harness techniques — tokens saved and weak models finishing, meter first, every clip leaves a door |
 | [evals.md](evals.md) | 📏 Evals — capability vs regression, pass@k vs pass^k, graders from code checks to LLM judge, run before merge |
 | [untrusted-input.md](untrusted-input.md) | 🧪 Everything an agent reads is data — lethal trifecta, reader/actor split, repo config as executable surface |
-| [media-generation.md](media-generation.md) | 🎬 Images, video, audio & speech via OpenRouter |
+| [media-generation.md](media-generation.md) | 🎬 Images, video, music, speech — OpenRouter or Kubeez, one provider layer, every job polled and cached |
 
 ## Building blocks
 - **SDKs:** the **Vercel AI SDK** (`ai` + `@ai-sdk/*`) for the loop and tools; the **Claude Agent SDK** / Anthropic SDK when you want Claude's native agent surface; `@openrouter/ai-sdk-provider` for provider routing.

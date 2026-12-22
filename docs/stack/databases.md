@@ -57,7 +57,7 @@ Yugabyte speaks the Postgres wire protocol, so the same Drizzle schema and `post
 yugabyte:
   image: yugabytedb/yugabyte:latest
   command: [bin/yugabyted, start, --daemon=false, --advertise_address=0.0.0.0]
-  ports: ["5433:5433", "15433:15433"]
+  ports: ["127.0.0.1:5433:5433", "127.0.0.1:15433:15433"]
 ```
 
 ## Dragonfly — cache + jobs
@@ -65,7 +65,7 @@ Drop-in Redis replacement. One process handles what would need a Redis cluster.
 ```yaml
 dragonfly:
   image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
-  ports: ["6379:6379"]
+  ports: ["127.0.0.1:6379:6379"]   # never bare 6379:6379, which Docker opens past the firewall
   ulimits: { memlock: -1 }
 ```
 - App cache + BullMQ live here.
