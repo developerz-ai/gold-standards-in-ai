@@ -49,7 +49,7 @@ An MoR replaces the tax work, not the code: webhook, entitlement and reconciliat
 | Save the attempt before calling the provider; send its id as `client_reference_id`, the account id in the subscription's `metadata` | a crash leaves a row to retry with; every object names its owner |
 | The browser sends a plan name, never a price id or an amount | both can be edited |
 | One open attempt per account: a new one expires the older session. A live subscription → plan change, not checkout | two open tabs buy two subscriptions |
-| The return page never grants. It may enqueue the same apply job, once the session's `client_reference_id` is this account's attempt | the buyer may never land there, and a URL is not proof |
+| The return page never grants. It may enqueue the same apply job with a fresh `rev`, once the session's `client_reference_id` is this account's attempt | the buyer may never land there, and a URL is not proof |
 | `checkout.session.completed` is not "paid": check `payment_status`, handle `checkout.session.async_payment_succeeded` and `_failed` | bank debits settle days later |
 | Card change, invoices, cancel → the provider's customer portal | less code, no card data |
 
@@ -62,11 +62,13 @@ app.post("/webhooks/stripe", async (c) => {
     .constructEventAsync(raw, c.req.header("stripe-signature") ?? "", env.STRIPE_WEBHOOK_SECRET)
     .catch(() => { throw new AppError("validation_failed", "stripe-signature does not verify"); });   // 400
   await db.transaction(async (tx) => {
-    const fresh = await tx.insert(billingEvent)
-      .values({ id: event.id, type: event.type, objectId: objectId(event), livemode: event.livemode })
-      .onConflictDoNothing({ target: billingEvent.id }).returning({ id: billingEvent.id });
-    if (fresh.length === 1 && HANDLED_TYPES.has(event.type))
-      await outbox.enqueue(tx, "route-billing-event", { eventId: event.id });
+    const outcome = event.livemode !== env.STRIPE_LIVE ? "refused"
+      : HANDLED_TYPES.has(event.type) ? "received" : "ignored";
+    const [fresh] = await tx.insert(billingEvent)                // rev: default nextval('billing_rev')
+      .values({ id: event.id, type: event.type, objectId: objectId(event), outcome })
+      .onConflictDoNothing({ target: billingEvent.id }).returning({ rev: billingEvent.rev });
+    if (fresh && outcome === "received")
+      await outbox.enqueue(tx, "route-billing-event", { eventId: event.id, rev: fresh.rev });
   });
   return c.body(null, 200);                                    // committed first, answered second
 });
@@ -77,7 +79,7 @@ app.post("/webhooks/stripe", async (c) => {
 | Signature | use the library: it signs `<t>.<raw body>`, compares in constant time, refuses a stamp older than 5 min. `JSON.stringify(JSON.parse(raw))` fails |
 | Secret roll | the old secret can stay valid up to 7 days; accept a list of secrets while you deploy |
 | Route | outside session and CSRF middleware; cap the body (1 MiB) before hashing. Answer fast: Stripe holds the buyer's redirect up to 10 s for `checkout.session.completed` |
-| `livemode` is not this environment's | mark the row refused, alert, `200` — a retry cannot fix it |
+| `livemode` is not this environment's | the row says `refused`, no job, alert on it, `200` — a retry cannot fix it |
 | Duplicate id, or a type you do not handle | `200`, nothing enqueued. One list of types creates the endpoint **and** routes the events |
 | Your database is down | `5xx`. Stripe retries up to 3 days live, 3 times in a sandbox |
 | What to keep | ids, type, outcome (`received` → `applied`, `ignored`, `refused` + code). Not the body: it holds billing details |
@@ -89,24 +91,30 @@ app.post("/webhooks/stripe", async (c) => {
 Stripe does not promise order, and `created` counts whole seconds. Never sort or dedupe by it: one product did, and two events in the same second applied in arrival order.
 
 ```ts
-// job "apply-billing", key `apply:${customerId}:${eventId}`
+// job "apply-billing", key `apply:${customerId}:${eventId}`; rev = the event row's nextval('billing_rev')
 concurrency: { key: ({ customerId }) => customerId, limit: 1 },     // take the slot, then read
-async run({ input }) {
-  const readAt = new Date();
-  const subs = await listSubscriptions(input.customerId);           // status "all", every page
-  await entitlements.replace(entitlementFrom(subs, readAt));        // … WHERE read_at < $readAt
+async run({ input: { customerId, rev } }) {
+  if (await entitlements.readRev(customerId) > rev) return;         // a later read already saw this event
+  const readRev = await nextBillingRev();                           // the database counts, no worker clock
+  const [subs, disputes] = await Promise.all([
+    listSubscriptions(customerId),                                  // status "all", every page
+    refreshDisputes(customerId),                                    // our open dispute rows, each read again
+  ]);
+  await entitlements.replace(customerId, entitlementFrom(subs, disputes), readRev);   // … WHERE read_rev < $readRev
 },
 ```
 
 | Rule | Why |
 |---|---|
 | Read **after** taking the customer's slot; an older read never overwrites a newer one | two workers, one stale read |
+| Order reads by a database sequence, never by `new Date()` | a worker with a slow clock has its fresh read thrown away |
+| An event that arrived before the last read began ends without a call | 40 events in a burst cost one or two reads, not 40 |
 | A failed page fails the run | half a list reads as "no subscription" and downgrades a payer |
-| An event with no customer (a dispute names a charge) → fetch the charge, then enqueue the same job | one path that grants |
+| An event with no customer (a dispute names a charge) → fetch the charge, save the dispute's id on its own row under that customer, then enqueue the same job | one path that grants, and it sees a lost dispute on a live subscription |
 
 ## 🔑 One entitlement
 
-One row per account: `plan, seats, access, grace_until, cancel_at, disputed_at, source_ref, read_at`.
+One row per account: `plan, seats, access, grace_until, cancel_at, disputed_at, source_ref, read_rev`.
 
 ```ts
 export const ACCESS = {
@@ -133,7 +141,7 @@ Key = effect + saved row id + attempt number: `checkout.create:<attemptId>:1`. I
 |---|---|
 | Retry = same key, same body, built from the row, `expires_at` included. A new decision = a new row = a new key | same key + other body is an error |
 | After a `500`, read the provider before trying a new key | Stripe v1 replays the first answer, `500` included, for at least 24 h |
-| A refund that timed out is unknown, not failed: same key again | a new key can refund twice → [record, then act](../system-design/outbox-and-delivery.md#-steps-you-cannot-repeat--record-then-act) |
+| A refund that timed out is unknown, not failed: same key again, **for 23 h at most**. After that, list the payment's refunds and look for your row id in `metadata`: there → record it; not there → a person decides | Stripe drops keys after 24 h, and a dropped key refunds a second time → [record, then act](../system-design/outbox-and-delivery.md#-steps-you-cannot-repeat--record-then-act) |
 | Restricted keys; the key that can refund lives in the worker only | a leaked web key moves no money out |
 
 ## 🔄 Failed payments, refunds, disputes
@@ -177,14 +185,14 @@ stripe trigger customer.subscription.updated
 | Merge gate | a fake provider at the seam, signed fixtures, no network → [testing.md](testing.md#-fake-the-outside-run-the-inside-for-real) |
 | Nightly, sandbox | **test clocks**: renewals in minutes. 3 customers per clock, 3 subscriptions each, 2 billing intervals per step, deleted after 30 days, left out of list calls. CI holds a sandbox key, readable from `main` only |
 
-Must pass: tampered body → `400` · the same event three times at once → one job · **events replayed in reverse → same entitlement** · endpoint off for a whole renewal → reconciliation restores it · card fails, then recovers · card never recovers · refund fails late · dispute lost.
+Must pass: tampered body → `400` · the same event three times at once → one job · **events replayed in reverse → same entitlement** · 40 events for one customer → at most 2 reads · wrong `livemode` → `refused`, no job · endpoint off for a whole renewal → reconciliation restores it · card fails, then recovers · card never recovers · refund fails late · dispute lost.
 
 ## 🌙 Reconcile
 
 | Pass | Reads | Does |
 |---|---|---|
 | Every 15 min | the provider's event list from the last finished window, minus 1 h | receives missing ids through the same code; retries rows stuck in `received`. Stripe keeps events 30 days |
-| Daily, state | every customer you made **and** every subscription; the endpoint's status, API version and event list | a difference → log each field, enqueue `apply-billing` with `drift:<date>` as the event id |
+| Daily, state | every customer you made **and** every subscription; the endpoint's status, API version and event list | a difference → log each field, enqueue `apply-billing` with `drift:<date>` as the event id and a fresh `rev` |
 | Daily, money | charges, fees, refunds, payouts against the ledger | reports only → [matching](../system-design/reconciliation-and-ingestion.md#-matching-block--score--solve) |
 
 The entitlement is a copy, so reading it again is safe. The ledger is a record: [detect, never repair](../system-design/money-and-ledgers.md#-nightly-invariant-catalog--detect-never-repair).

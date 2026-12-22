@@ -75,7 +75,8 @@ Guard it by **what loaded**, not by time: the heavy module's first line writes `
 | on a TTY, hold `SIGINT` and forward the other signals | the terminal already sent `SIGINT` to the whole process group; forwarding delivers it twice |
 | without a TTY, forward `SIGINT` too | nothing else will |
 | return the child's code, or `128 + n` | the caller cannot tell a crash from a refusal |
-| stdio inherited, untouched | the child loses its terminal |
+| human mode: stdio inherited, untouched | the child loses its terminal |
+| `--json`: capture the child's stdout into a field, or send it to stderr | one plain line from the child and stdout is no longer one JSON document |
 
 ## 🏠 Which copy runs, and how it updates
 

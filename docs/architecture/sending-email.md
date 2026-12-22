@@ -63,10 +63,14 @@ await db.transaction(async (tx) => {
   await outbox.enqueue(tx, "send-mail", { mail: "receipt", orderId: order.id });   // a pointer, not HTML
 });
 
-// worker
-const to = await recipientOf(order);                                   // now: the address may have changed
-if (await suppressions.blocks(to, receipt.class)) return { outcome: "suppressed" };
-await mailer.send({ to, ...render(receipt, order) }, { idempotencyKey: `receipt:${order.id}` });
+// worker: the first try fixes address and bytes; every retry sends exactly those
+const key = `receipt:${orderId}`;
+const mail = await mailSends.getOrCreate(key, async () => {            // unique (key)
+  const order = await orders.get(orderId);
+  return { to: await recipientOf(order), ...render(receipt, order) };  // now: it may have changed since the order
+});
+if (await suppressions.blocks(mail.to, receipt.class)) return { outcome: "suppressed" };
+await mailer.send(mail, { idempotencyKey: key });                      // then drop the saved body
 ```
 
 Why the row and the relay → [transactional outbox](../system-design/outbox-and-delivery.md#-transactional-outbox--the-commit-is-the-enqueue).
@@ -74,7 +78,7 @@ Why the row and the relay → [transactional outbox](../system-design/outbox-and
 | Rule | Why |
 |---|---|
 | Key = template name + the thing it is about. No time, no random | with `signup:42` alone, the welcome mail and the verify mail are one mail |
-| Same key → same rendered bytes | Resend answers `409` to a reused key with another body, and forgets keys after 24 h |
+| Same key → same address and same bytes, from the saved row. Mail that carries a live token is the exception: never saved, [a new key per try](customer-accounts.md#-mailed-tokens) | Resend answers `409` to a reused key with another body. It also forgets keys after 24 h: stop retrying before that |
 | Postmark, SES and SMTP document no idempotency key | a retry after a timeout can send twice. Fine for a digest; for a legal notice, [record, then act](../system-design/outbox-and-delivery.md#-steps-you-cannot-repeat--record-then-act) |
 | Retry `429`, `5xx` and timeouts. Bad address, inactive recipient, bad credential → stop | the fifth try fails the same way |
 | Reminders re-read the state before sending | "your payment failed", mailed to someone who just paid |
@@ -89,7 +93,7 @@ Why the row and the relay → [transactional outbox](../system-design/outbox-and
 | Complaint | all but `security` and `legal` | the user asking |
 | Unsubscribe | that list only | subscribing again |
 
-- **Your table is the record**, one row per lower-cased address (`ON CONFLICT DO NOTHING`). It survives a change of provider. The provider keeps its own list and may block `security` mail too after a complaint.
+- **Your table is the record**, one row per lower-cased address **and scope**: `all` (hard bounce), `complaint`, `list:<name>`. `ON CONFLICT (address, scope) DO NOTHING`; a mail is blocked when any row covers its class. With one row per address, an old unsubscribe swallows the later bounce. The table survives a change of provider. The provider keeps its own list and may block `security` mail too after a complaint.
 - "Inactive recipient" from the provider → write the suppression and end the job. One product let the exception surface instead: customer addresses in the error log, 53 times a day.
 - **Tell the user in the app**: "we cannot reach you at this address". Otherwise they wait for a reset that never comes.
 - Webhook handling is the payments one: verify, store the event id, answer, work in a job → [payments.md](payments.md#-the-webhook). Dedupe on `(event id, recipient)`: one bounce can name three addresses.
@@ -141,15 +145,17 @@ services:
 ```
 
 ```ts
-async function mailTo(address: string): Promise<{ Subject: string; Text: string; HTML: string }[]> {
+async function mailTo(address: string, since = new Date(0)): Promise<{ Subject: string; Text: string; HTML: string }[]> {
   const query = encodeURIComponent(`to:"${address}"`);
   const { messages } = await (await fetch(`${MAILPIT_URL}/api/v1/search?query=${query}`)).json();
-  return Promise.all(messages.map(async (m: { ID: string }) =>
+  const fresh = messages.filter((m: { Created: string }) => new Date(m.Created) >= since);   // before any body is read
+  return Promise.all(fresh.map(async (m: { ID: string }) =>
     (await fetch(`${MAILPIT_URL}/api/v1/message/${m.ID}`)).json()));
 }
 
 test("a reset request mails one link", async () => {
   const to = `reset-${crypto.randomUUID()}@example.test`;              // own address: safe in parallel
+  await createUser({ email: to });                                     // an unknown address gets another mail
   await requestPasswordReset(to);
   await drainJobs();                                                   // run the outbox now, no sleep
   const mails = await mailTo(to);
@@ -160,7 +166,7 @@ test("a reset request mails one link", async () => {
 ```
 
 - Unit tests use an in-memory driver with the same interface. Mailpit proves the SMTP path and serves the browser journey: sign up, open the mail, click the link → [testing.md](testing.md#-e2e--committed-journeys-not-ad-hoc-clicking).
-- Also test: rolled-back transaction → no mail · job run twice → one mail · suppressed address → no mail · `GET` unsubscribe changes nothing · `security` mail carries no unsubscribe header.
+- Also test: rolled-back transaction → no mail · job run twice → one mail · suppressed address → no mail · unsubscribe, then hard bounce → `security` mail blocked too · address changed between two tries → the same bytes to the first address · `GET` unsubscribe changes nothing · `security` mail carries no unsubscribe header.
 - Capture proves content, not delivery. Before launch, send to a real Gmail and Outlook inbox and read `Authentication-Results`: `spf=pass dkim=pass dmarc=pass`.
 
 ## 🚨 Alert on

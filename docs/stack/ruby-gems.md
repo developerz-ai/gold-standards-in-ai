@@ -23,15 +23,20 @@ npm packages here tag first → [release-stability](../workflow/release-stabilit
 ## 📦 Prove the package
 
 ```bash
-gem build mygem.gemspec
-d="$(mktemp -d)"                                  # both, or RubyGems still finds your own gems
-env -u BUNDLE_GEMFILE -u RUBYOPT GEM_HOME="$d" GEM_PATH="$d" \
-  sh -c 'gem install --no-document ./mygem-*.gem && ruby -e "require %q(mygem); puts Mygem::VERSION"'
+d="$(cd "$(mktemp -d)" && pwd -P)"
+gem build mygem.gemspec -o "$d/mygem.gem"
+cd "$d"                                           # outside the checkout; both variables, or your own gems are found
+env -u BUNDLE_GEMFILE -u RUBYOPT -u RUBYLIB GEM_HOME="$d" GEM_PATH="$d" sh -c '
+  gem install --no-document ./mygem.gem &&
+  ruby -e "require %q(mygem)
+    from = \$LOADED_FEATURES.grep(%r{/mygem\.rb\z}).first
+    abort %q(loaded from ) + from unless from.start_with?(ENV.fetch(%q(GEM_HOME)))
+    puts Mygem::VERSION"'
 ```
 
 | Check | Catches |
 |---|---|
-| install with `GEM_HOME` **and** `GEM_PATH` set to one empty directory, `BUNDLE_*` and `RUBYOPT` cleared | a dependency you have and the user does not |
+| install with `GEM_HOME` **and** `GEM_PATH` set to one empty directory, `BUNDLE_*`, `RUBYOPT` and `RUBYLIB` cleared | a dependency you have and the user does not |
 | fail when code loads from outside that `GEM_HOME` | the test passing on the checkout |
 | list non-Ruby runtime files in `spec.files` (`.lua`, `.erb`, compiled assets) | a gem that installs, then raises on first use |
 | refuse forbidden files (specs, `.env`, dumps) | a leak, a 40 MB gem |

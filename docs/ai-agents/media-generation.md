@@ -65,7 +65,7 @@ npx ai-media-cli generate -p "a harbour at dawn, wide shot" -m nano-banana-2 --w
 
 - **Everything is a job.** `POST` returns a `generation_id`; poll every 4–5 s: `GET /v1/generate/music/{id}` for music, `GET /v1/generate/separation/{id}` for separation, `GET /v1/generate/media/{id}` for the rest.
 - **Three ways to stop:** done (`completed` **and** `outputs[].url` is not null: it reads `processing` with empty URLs while the file uploads), `failed`, or your own deadline. A loop that waits only for `completed` never ends on a failed job.
-- **Never pay twice.** Cache by a hash of prompt, model, aspect and seed; commit the file with a manifest line (prompt, model, id, credits).
+- **Never pay twice.** Cache by a hash of the **whole request**: provider, endpoint, every parameter sent (duration too), and the content hash of each reference file; commit the file with a manifest line (prompt, model, id, credits).
 - **Copy the output to your own storage.** Do not serve a customer from a provider's URL.
 - The key goes in the environment, never on the command line, where it lands in shell history.
 

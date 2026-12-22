@@ -224,7 +224,7 @@ Everything here comes from work on real products and on the open source we ship.
 
 ## 🔧 AI-maintained
 
-The [developerz.ai](https://developerz.ai) agent triages issues, reviews every pull request, and re-checks dated claims and links once a month. A member of the team merges outside contributions. Its policy is public: [`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml).
+The [developerz.ai](https://developerz.ai) agent triages issues, reviews every pull request, and re-checks dated claims and links once a month. It merges its own changes and dependency updates on green gates; an outside pull request is merged by whoever has the rights, agent or person, on the same gates. Its policy is public: [`.dz/maintainer/maintainer.yml`](.dz/maintainer/maintainer.yml).
 
 - **Found a wrong claim?** [Open an issue](https://github.com/developerz-ai/gold-standards-in-ai/issues) with the source. That is the most useful thing you can send.
 - **Sending a pull request?** `bin/check` is the whole gate; it takes seconds → [CONTRIBUTING.md](CONTRIBUTING.md).

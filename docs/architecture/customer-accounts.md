@@ -21,7 +21,8 @@ Better Auth mounts with `app.on(["GET", "POST"], "/api/auth/*", (c) => auth.hand
 | On the Drizzle adapter a failed sign-up leaves a user row | `drizzleAdapter(db, { provider: "pg", schema, transaction: true })` |
 | `user.create.after` runs after the commit, so an org made there can go missing | open the org in `databaseHooks.session.create.before`, safe to repeat: no session without an org |
 | Reset, magic-link and session tokens are stored raw; only the cookie is signed | `verification: { storeIdentifier: "hashed" }`, `magicLink({ storeToken: "hashed" })`; no `bearer` plugin, or `bearer({ requireSignature: true })` |
-| A reset keeps every session; a taken address answers `422` | `revokeSessionsOnPasswordReset: true`, `requireEmailVerification: true` |
+| Password sign-up stores the password **before** the inbox is proven: a stranger's password survives your verification click. A taken address answers `422` | `emailAndPassword: { enabled: true, disableSignUp: true }`. People arrive by mailed link or Google and set a password from inside; a [test](#-tests-that-prove-it) keeps the route shut |
+| A reset keeps every session | `revokeSessionsOnPasswordReset: true` |
 | `member` and `account` have no two-column unique rule | `unique (organization_id, user_id)` and `unique (provider_id, account_id)` in your schema |
 | Rate limits sit in process memory, keyed by IP and path | `rateLimit: { storage: "database" }`, plus your own limit per address |
 
@@ -32,7 +33,7 @@ create table users (
   id uuid primary key,                                                       -- UUIDv7 from the app
   email text not null unique check (email = lower(btrim(email))),            -- one spelling
   email_verified_at timestamptz not null,                                    -- no row before proof
-  password_hash text, suspended_at timestamptz);                             -- both null for most
+  password_hash text, suspended_at timestamptz, delete_at timestamptz);      -- all null for most
 create table identities (
   provider text, subject text, primary key (provider, subject),              -- never keyed on email
   user_id uuid not null references users on delete cascade);
@@ -58,7 +59,8 @@ create table mail_tokens (
                                               'delete_account', 'cancel_deletion')),
   email text not null check (email = lower(btrim(email))),
   user_id uuid references users on delete cascade, invite_hash bytea);       -- user_id null: maybe a stranger
-create index on memberships (user_id); create index on sessions (user_id);
+create index on memberships (user_id); create index on sessions (user_id);     -- every cascade from users has one
+create index on identities (user_id); create index on mail_tokens (user_id);
 ```
 
 ## 🚪 Sign-up and sign-in are one function
@@ -99,6 +101,7 @@ export const signInWithLink = (db: Db, raw: string) => db.transaction(async (tx)
 ```
 
 - What must exist with an account (terms version, trial, ledger account) is one more insert in `openAccount`. What leaves the database goes through the [outbox](../system-design/outbox-and-delivery.md#-transactional-outbox--the-commit-is-the-enqueue).
+- **`startSession` is the only function that issues a session, and it reads `suspended_at` itself**, in the same transaction. Every door passes through it, a known OAuth subject included; a check in each door is one door short.
 - An invited person joins that org and gets no empty org of their own. A forwarded invitation joins nobody: the proven address must match.
 
 ## 🥇 Which door first
@@ -141,22 +144,25 @@ Over the limit: the same `202`, no mail, one log line. Failed sign-ins and faile
 
 | Provider says | Do |
 |---|---|
-| Known `(provider, sub)` | sign in that user, whatever the email says today |
-| New `sub`, and Google owns the mailbox: `@gmail.com`, or `email_verified: true` with `hd` set | `openAccount` with that address, then insert the identity |
+| Known `(provider, sub)` | sign in that user, whatever the email says today, through `startSession`: suspended stays out |
+| New `sub`, no account has that address, and Google owns the mailbox: `@gmail.com`, or `email_verified: true` with `hd` set | `openAccount` with that address, then insert the identity |
+| New `sub`, an account **has** that address | sign in to that account first, by link or passkey; link from inside. A company gives a leaver's address to the next person, with a new `sub` |
 | New `sub`, any other address, verified or not | create and link nothing; offer the mailed link, then link the identity. [Google checked that inbox once](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), and it may have a new owner |
 | Entra ID | key on `tid` + `oid`; [a tenant admin can control `email`](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation), so treat it as not verified |
 
-**The attack this removes:** a stranger signs up with your address and their password; you click "verify"; their password now opens your account. Better Auth 1.7.31 with password sign-up and required verification does this in our test. One app that created the row first needed three kinds of confirmation proof and a file of attack tests to close it.
+**The attack this removes:** a stranger signs up with your address and their password; you click "verify"; their password now opens your account. Better Auth 1.7.31 with password sign-up and required verification does this in our test, so the table above shuts that route.
+
+Whoever reads the inbox today holds the account: that is what a mailed link means. Where a reassigned mailbox must not open the old account, ask for a passkey on top. One app that created the row first needed three kinds of confirmation proof and a file of attack tests to close it.
 
 ## 🔚 What ends a session, and an account
 
 | Event | In the same transaction |
 |---|---|
 | Password set, changed or reset; passkey or 2FA removed; account suspended | end every other session, API key and open mail token of that user |
-| Member removed, or leaves | their sessions in that org end (the foreign key does it). Lock the owner rows `for update` first; refuse the last owner |
+| Member removed, or leaves | their sessions in that org end (the foreign key does it). Lock the owner rows `for update` first; refuse the last owner. An owner with `suspended_at` or `delete_at` set does not count |
 | Email changed | drop OAuth identities, which proved the old inbox; mail the old address a cancel link |
-| Deletion asked, inside the product ([App Store rule](https://developer.apple.com/support/offering-account-deletion-in-your-app/): deactivation is not enough) | prove it with a `delete_account` link; refuse the last owner while others remain; set a date, end every session, mail a cancel link |
-| Deletion date reached | delete the `users` row and enqueue the outside work (subscription, files). Never call a payment provider in here: a rollback cannot un-cancel. Invoices the law keeps stay on the org row |
+| Deletion asked, inside the product ([App Store rule](https://developer.apple.com/support/offering-account-deletion-in-your-app/): deactivation is not enough) | prove it with a `delete_account` link; the same lock and count: refuse the last owner while others remain; set `delete_at`, end every session, mail a cancel link |
+| Deletion date reached | lock and count the owners **again**: if this one is the last and others remain, delete nothing and page staff for a transfer. Otherwise delete the `users` row and enqueue the outside work (subscription, files). Never call a payment provider in here: a rollback cannot un-cancel. Invoices the law keeps stay on the org row |
 
 ## 🧑‍💻 A seeded user and one command to sign in
 
@@ -196,7 +202,9 @@ await writeFile("tmp/auth/state.json", JSON.stringify({ cookies: [cookie], origi
 | Present an expired, unknown or wrong-purpose token | the same code |
 | Open a forwarded or replaced invitation | no membership in that org |
 | Sign in with an unverified provider address; a known `sub` with a new address | nothing created; the same user |
-| Reset a password; remove a member; two owners leave at once | 0 sessions; 0 sessions in that org; one is refused |
+| A new `sub` on an address that has an account; a known `sub` of a suspended user | nothing linked, no session; no session |
+| `POST` the library's password sign-up route | refused, 0 users |
+| Reset a password; remove a member; two owners leave at once; one owner schedules deletion, then the other leaves | 0 sessions; 0 sessions in that org; one is refused; the second is refused |
 | Insert `Ana@Example.com`, or a session with no membership, by hand | Postgres refuses |
 
 **Related:** [app-security.md](app-security.md) · [build-vs-wrap.md](build-vs-wrap.md) · [sending-email.md](sending-email.md) · [testing.md](testing.md) · [../infrastructure/sso-zitadel.md](../infrastructure/sso-zitadel.md) · [../system-design/outbox-and-delivery.md](../system-design/outbox-and-delivery.md) · [../frontend-craft/captcha.md](../frontend-craft/captcha.md) · [../stack/databases.md](../stack/databases.md)

@@ -12,6 +12,6 @@ The most useful thing you can send is a correction with its source.
 2. A new doc needs a row in `README.md` and in its section's `README.md`; then run `bin/llms-txt`.
 3. Writing rules: [`CLAUDE.md`](CLAUDE.md#writing-rules). One topic per file, the rule first, tables over paragraphs, a date on anything that can go stale.
 
-An AI maintainer reviews every pull request. A member of the team merges it.
+An AI maintainer reviews every pull request. Whoever has merge rights, an agent or a person, merges it once `bin/check` and the review are green. The maintainer merges by itself only its own changes and dependency updates.
 
 Not accepted: code to build, vendor pitches, client names, private hostnames, secrets.

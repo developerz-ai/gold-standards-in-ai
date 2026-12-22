@@ -43,7 +43,7 @@ target_compile_options(app_options INTERFACE
   -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
   -Wnon-virtual-dtor -Wold-style-cast -Wcast-align -Woverloaded-virtual
   -Wnull-dereference -Wdouble-promotion -Wimplicit-fallthrough -fno-omit-frame-pointer
-  $<$<CXX_COMPILER_ID:GNU>:-Wduplicated-cond -Wlogical-op>
+  "$<$<CXX_COMPILER_ID:GNU>:-Wduplicated-cond;-Wlogical-op>"
   $<$<BOOL:${APP_WERROR}>:-Werror>)
 
 if(APP_SANITIZE)   # "address,undefined" or "thread"
