@@ -24,133 +24,121 @@ if [[ ! -d docs ]]; then
 fi
 
 # GitHub-style heading slug: lowercase, punctuation/symbols/emoji deleted,
-# spaces turned into '-'. Literal '-' and '_' are kept.
+# spaces turned into '-'. Literal '-' and '_' are kept. Sets $slug: a subshell
+# per heading is what made this gate slow.
 slugify() {
-    local text=$1 out='' ch
-    local i
-    for (( i = 0; i < ${#text}; i++ )); do
-        ch=${text:i:1}
-        case $ch in
-            ' ') out+='-' ;;
-            '-' | '_') out+=$ch ;;
-            *[![:alnum:]-_]*) ;;
-            *) out+=$ch ;;
-        esac
-    done
-    printf '%s\n' "${out,,}"
+    slug=${1//[^[:alnum:] _-]/}
+    slug=${slug// /-}
+    slug=${slug,,}
 }
 
-# Print every anchor a Markdown file offers: the slug of each heading plus
-# the name of any explicit HTML anchor (<a name="..."> / <a id="...">).
-# Fenced code blocks are stripped first - a '#' line inside a fence is not a heading.
-anchors_of() {
-    local file=$1
-    [[ -f $file ]] || return 0
-    {
-        # The text of every ATX heading, fences already stripped.
-        sed '/^ *```/,/^ *```/d' "$file" |
-            sed -nE 's/^#{1,6}[[:space:]]+(.*)$/\1/p' |
-            while IFS= read -r text; do
+# Every anchor a Markdown file offers, newline-delimited, built once per target:
+# the slug of each heading plus the name of any explicit HTML anchor
+# (<a name="..."> / <a id="...">). Fenced code blocks are stripped first - a '#'
+# line inside a fence is not a heading.
+declare -A anchors=()
+load_anchors() {
+    local file=$1 line text base suffix list=$'\n'
+    [[ -z ${anchors[$file]+set} ]] || return 0
+    local -A emitted=()
+    if [[ -f $file ]]; then
+        # `|| -n`: a last line with no newline is still a line.
+        while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line =~ ^#{1,6}[[:space:]]+(.*)$ ]]; then
+                text=${BASH_REMATCH[1]}
                 # drop a trailing closing sequence of '#'s and surrounding blanks
-                text=$(printf '%s' "$text" | sed 's/[[:space:]]*#*[[:space:]]*$//')
+                [[ $text =~ [[:space:]]*#*[[:space:]]*$ ]] && text=${text%"${BASH_REMATCH[0]}"}
                 slugify "$text"
-            done |
-            # GitHub collision suffixes: the first occurrence keeps the bare
-            # slug; a later one takes '<slug>-1', '<slug>-2', ... advancing
-            # until a name no earlier heading emitted - a heading whose own
-            # slug is already suffixed counts as taken, so Topic, Topic-1,
-            # Topic yields topic, topic-1, topic-2.
-            awk '
-                {
-                    if ($0 in emitted) {
-                        suffix = 1
-                        while (($0 "-" suffix) in emitted) suffix++
-                        slug = $0 "-" suffix
-                    } else {
-                        slug = $0
-                    }
-                    emitted[slug] = 1
-                    print slug
-                }'
-        # The name of every explicit HTML anchor, verbatim - GitHub neither
-        # suffixes nor slugifies an anchor's own name.
-        sed '/^ *```/,/^ *```/d' "$file" |
-            grep -oE '<a[[:space:]]+(name|id)="[^"]+"' |
-            sed 's/.*="//;s/"$//' || true
-    }
+                # GitHub collision suffixes: the first occurrence keeps the bare
+                # slug; a later one takes '<slug>-1', '<slug>-2', ... advancing
+                # until a name no earlier heading emitted - a heading whose own
+                # slug is already suffixed counts as taken, so Topic, Topic-1,
+                # Topic yields topic, topic-1, topic-2.
+                base=$slug suffix=0
+                while [[ -n ${emitted[x$slug]+set} ]]; do
+                    suffix=$((suffix + 1))
+                    slug=$base-$suffix
+                done
+                emitted[x$slug]=1
+                list+=$slug$'\n'
+            fi
+            # The name of every explicit HTML anchor, verbatim - GitHub neither
+            # suffixes nor slugifies an anchor's own name.
+            while [[ $line =~ \<a[[:space:]]+(name|id)=\"([^\"]+)\"(.*)$ ]]; do
+                list+=${BASH_REMATCH[2]}$'\n'
+                line=${BASH_REMATCH[3]}
+            done
+        done < <(sed '/^ *```/,/^ *```/d' "$file")
+    fi
+    anchors[$file]=$list
 }
 
-# Keep the original parser: omit triple-backtick fences and inline code;
-# ignore targets containing a colon. Index by literal basename. A link whose
-# target exists but whose '#fragment' matches no heading is a dead anchor.
-diagnostics=$(
-    set +e
-    find . -name '*.md' | while read -r file; do
-        directory=${file%/*}
-        basename=${file##*/}
-        case $file in
-            ./docs/*)
-                if [[ $basename != README.md ]]; then
-                    # A doc is indexed only when the root README *and* its
-                    # section README both carry it.
-                    indexed=1
-                    grep -qsF -- "$basename" README.md || indexed=0
-                    grep -qsF -- "$basename" "$directory/README.md" || indexed=0
-                    [[ $indexed -eq 1 ]] || echo "$file"
-                fi
-                ;;
-        esac
+diagnostics=()
+root_index=$(cat README.md 2>/dev/null || true)
+declare -A section_index=()
 
-        sed '/^ *```/,/^ *```/d;s/`[^`]*`//g' "$file" |
-            grep -oE '\]\([^)]*\)' |
-            sed 's/^](//;s/)$//' |
-            while read -r link; do
-                # A link may carry a title - keep the target only.
-                link=${link%%[[:space:]]*}
-                [[ -n $link ]] || continue
-                path=${link%%#*}
-                fragment=''
-                [[ $link == *'#'* ]] && fragment=${link#*#}
-                # A target containing a colon is an absolute URL or a custom
-                # scheme - never a finding.
-                [[ $path == *:* ]] && continue
-                if [[ -z $path ]]; then
-                    target=$file
-                else
-                    target=$directory/$path
-                fi
-                if [[ ! -e $target ]]; then
-                    # The target file is missing - report it once, for the file.
-                    echo "$file $path"
-                    continue
-                fi
-                [[ -n $fragment ]] || continue
-                # The target exists; the fragment must match a heading in it.
-                # grep reads the whole stream: an early exit would SIGPIPE the
-                # producer and pipefail would call that a dead anchor.
-                anchors_of "$target" | grep -xF -- "$fragment" >/dev/null ||
-                    echo "$file $link dead anchor"
-            done
-    done
-
-    # docs/README.md is the docs index: every section directory under docs/
-    # needs a link to it there (`<section>/README.md` or `<section>/`), or the
-    # whole section is invisible from the index. Graded when the index exists;
-    # deleting it unindexes every top-level doc, which the rule above reports.
-    if [[ -f docs/README.md ]]; then
-        for section_dir in docs/*/; do
-            [[ -d $section_dir ]] || continue
-            section=${section_dir#docs/}
-            section=${section%/}
-            sed '/^ *```/,/^ *```/d;s/`[^`]*`//g' docs/README.md |
-                grep -qF -e "]($section/README.md" -e "]($section/)" ||
-                echo "./docs/README.md $section/ section not indexed"
-        done
+# Omit triple-backtick fences and inline code; ignore targets containing a
+# colon. Index by literal basename. A link whose target exists but whose
+# '#fragment' matches no heading is a dead anchor.
+while IFS= read -r file; do
+    directory=${file%/*}
+    basename=${file##*/}
+    if [[ $file == ./docs/* && $basename != README.md ]]; then
+        # A doc is indexed only when the root README *and* its section README
+        # both carry it.
+        if [[ -z ${section_index[$directory]+set} ]]; then
+            section_index[$directory]=$(cat "$directory/README.md" 2>/dev/null || true)
+        fi
+        [[ $root_index == *"$basename"* && ${section_index[$directory]} == *"$basename"* ]] ||
+            diagnostics+=("$file")
     fi
-    true
-)
 
-if [[ -n $diagnostics ]]; then
-    echo "$diagnostics"
+    while IFS= read -r line || [[ -n $line ]]; do
+        while [[ $line =~ \]\(([^\)]*)\)(.*)$ ]]; do
+            link=${BASH_REMATCH[1]}
+            line=${BASH_REMATCH[2]}
+            # A link may carry a title - keep the target only.
+            link=${link#"${link%%[![:space:]]*}"}
+            link=${link%%[[:space:]]*}
+            [[ -n $link ]] || continue
+            path=${link%%#*}
+            fragment=''
+            [[ $link == *'#'* ]] && fragment=${link#*#}
+            # A target containing a colon is an absolute URL or a custom scheme -
+            # never a finding.
+            [[ $path == *:* ]] && continue
+            target=$file
+            [[ -z $path ]] || target=$directory/$path
+            if [[ ! -e $target ]]; then
+                # The target file is missing - report it once, for the file.
+                diagnostics+=("$file $path")
+                continue
+            fi
+            [[ -n $fragment ]] || continue
+            # The target exists; the fragment must match a heading in it.
+            load_anchors "$target"
+            [[ ${anchors[$target]} == *$'\n'"$fragment"$'\n'* ]] ||
+                diagnostics+=("$file $link dead anchor")
+        done
+    done < <(sed '/^ *```/,/^ *```/d;s/`[^`]*`//g;/](/!d' "$file")
+done < <(find . -name '*.md')
+
+# docs/README.md is the docs index: every section directory under docs/
+# needs a link to it there (`<section>/README.md` or `<section>/`), or the
+# whole section is invisible from the index. Graded when the index exists;
+# deleting it unindexes every top-level doc, which the rule above reports.
+if [[ -f docs/README.md ]]; then
+    docs_index=$(sed '/^ *```/,/^ *```/d;s/`[^`]*`//g' docs/README.md)
+    for section_dir in docs/*/; do
+        [[ -d $section_dir ]] || continue
+        section=${section_dir#docs/}
+        section=${section%/}
+        [[ $docs_index == *"]($section/README.md"* || $docs_index == *"]($section/)"* ]] ||
+            diagnostics+=("./docs/README.md $section/ section not indexed")
+    done
+fi
+
+if [[ ${#diagnostics[@]} -gt 0 ]]; then
+    printf '%s\n' "${diagnostics[@]}"
     exit 1
 fi
