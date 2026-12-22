@@ -93,14 +93,13 @@ Stripe does not promise order, and `created` counts whole seconds. Never sort or
 ```ts
 // job "apply-billing", key `apply:${customerId}:${eventId}`; rev = the event row's nextval('billing_rev')
 concurrency: { key: ({ customerId }) => customerId, limit: 1 },     // take the slot, then read
-async run({ input: { customerId, rev } }) {
-  if (await entitlements.readRev(customerId) > rev) return;         // a later read already saw this event
+async run({ input: { customerId, rev, disputeId } }) {
+  if (disputeId) await disputes.refresh(customerId, disputeId);     // read this one again, save it on our row
+  else if (await entitlements.readRev(customerId) > rev) return;    // a later read already saw this event
   const readRev = await nextBillingRev();                           // the database counts, no worker clock
-  const [subs, disputes] = await Promise.all([
-    listSubscriptions(customerId),                                  // status "all", every page
-    refreshDisputes(customerId),                                    // our open dispute rows, each read again
-  ]);
-  await entitlements.replace(customerId, entitlementFrom(subs, disputes), readRev);   // … WHERE read_rev < $readRev
+  const subs = await listSubscriptions(customerId);                 // status "all", every page
+  const next = entitlementFrom(subs, await disputes.saved(customerId));   // our rows, no call
+  await entitlements.replace(customerId, next, readRev);            // … WHERE read_rev < $readRev
 },
 ```
 
@@ -108,9 +107,10 @@ async run({ input: { customerId, rev } }) {
 |---|---|
 | Read **after** taking the customer's slot; an older read never overwrites a newer one | two workers, one stale read |
 | Order reads by a database sequence, never by `new Date()` | a worker with a slow clock has its fresh read thrown away |
-| An event that arrived before the last read began ends without a call | 40 events in a burst cost one or two reads, not 40 |
+| An event that arrived before the last read began ends without a call | 40 events that land during one read cost one more read, not 40 |
+| A dispute event is never skipped, and it is the only one that reads a dispute | no other read sees a dispute we have not saved yet; a plan change does not pay for old disputes |
 | A failed page fails the run | half a list reads as "no subscription" and downgrades a payer |
-| An event with no customer (a dispute names a charge) → fetch the charge, save the dispute's id on its own row under that customer, then enqueue the same job | one path that grants, and it sees a lost dispute on a live subscription |
+| An event with no customer (a dispute names a charge) → fetch the charge, then enqueue the same job with its `disputeId` | one path that grants, and it sees a lost dispute on a live subscription |
 
 ## 🔑 One entitlement
 
@@ -185,14 +185,14 @@ stripe trigger customer.subscription.updated
 | Merge gate | a fake provider at the seam, signed fixtures, no network → [testing.md](testing.md#-fake-the-outside-run-the-inside-for-real) |
 | Nightly, sandbox | **test clocks**: renewals in minutes. 3 customers per clock, 3 subscriptions each, 2 billing intervals per step, deleted after 30 days, left out of list calls. CI holds a sandbox key, readable from `main` only |
 
-Must pass: tampered body → `400` · the same event three times at once → one job · **events replayed in reverse → same entitlement** · 40 events for one customer → at most 2 reads · wrong `livemode` → `refused`, no job · endpoint off for a whole renewal → reconciliation restores it · card fails, then recovers · card never recovers · refund fails late · dispute lost.
+Must pass: tampered body → `400` · the same event three times at once → one job · **events replayed in reverse → same entitlement** · 40 events for one customer, all in before the first read ends → at most 2 reads · a dispute event after a newer read → still applied · wrong `livemode` → `refused`, no job · endpoint off for a whole renewal → reconciliation restores it · card fails, then recovers · card never recovers · refund fails late · dispute lost.
 
 ## 🌙 Reconcile
 
 | Pass | Reads | Does |
 |---|---|---|
 | Every 15 min | the provider's event list from the last finished window, minus 1 h | receives missing ids through the same code; retries rows stuck in `received`. Stripe keeps events 30 days |
-| Daily, state | every customer you made **and** every subscription; the endpoint's status, API version and event list | a difference → log each field, enqueue `apply-billing` with `drift:<date>` as the event id and a fresh `rev` |
+| Daily, state | every customer you made, every subscription **and** every open dispute; the endpoint's status, API version and event list | a difference → log each field, enqueue `apply-billing` with `drift:<date>` as the event id and a fresh `rev` |
 | Daily, money | charges, fees, refunds, payouts against the ledger | reports only → [matching](../system-design/reconciliation-and-ingestion.md#-matching-block--score--solve) |
 
 The entitlement is a copy, so reading it again is safe. The ledger is a record: [detect, never repair](../system-design/money-and-ledgers.md#-nightly-invariant-catalog--detect-never-repair).

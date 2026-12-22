@@ -97,7 +97,7 @@ services:
     <<: *app
     environment: { ROLE: web }
     healthcheck:
-      test: [CMD, bun, -e, "fetch('http://127.0.0.1:3000/readyz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      test: [CMD, bun, -e, "fetch('http://127.0.0.1:3000/readyz', { redirect: 'manual' }).then(r => process.exit(r.status === 200 ? 0 : 1), () => process.exit(1))"]
       interval: 10s
       start_period: 30s
       start_interval: 1s
@@ -114,7 +114,10 @@ volumes: { pgdata-18: {}, caddy-data: {} }
 
 ```bash
 # db/roles.sh   runs once, on an empty volume. chmod 644: Postgres reads it as its own user
-psql -v ON_ERROR_STOP=1 -v owner_pw="$OWNER_PASSWORD" -v web_pw="$WEB_PASSWORD" -U postgres -d app <<'SQL'
+psql -v ON_ERROR_STOP=1 -U postgres -d app <<'SQL'
+\getenv owner_pw OWNER_PASSWORD
+\getenv web_pw WEB_PASSWORD
+-- not `psql -v`: an argument shows in `ps` on the host
 create role app_owner login password :'owner_pw';
 create role app_web login password :'web_pw';
 alter database app owner to app_owner;
@@ -161,9 +164,9 @@ serve() { # swap, then prove the public URL answers with this image's build id
   local want got=""
   want="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")"
   docker compose up -d --no-deps --wait --wait-timeout 120 app caddy || return 1
-  for _ in {1..30}; do # both: a 503 carries the right build id too
-    if got="$(curl -fsS -m 5 -o /dev/null -w '%header{x-build-id}' "https://$domain/readyz")" &&
-      [[ -n $want && $got == "$want" ]]; then return 0; fi
+  for _ in {1..30}; do # status and build id: a 503 or a redirect carries the right id too
+    got="$(curl -sS -m 5 -o /dev/null -w '%{http_code} %header{x-build-id}' "https://$domain/readyz")" || true
+    [[ -n $want && $got == "200 $want" ]] && return 0
     sleep 2
   done
   echo "probe: want=$want got=$got" >&2; return 1
@@ -205,16 +208,17 @@ cd /opt/app
 exec 9>.backup.lock; flock -n 9 || { echo "a backup is already running" >&2; exit 1; } # both use restore_check
 object="$REMOTE/$(date -u +%Y-%m-%dT%H%MZ).dump.age"
 sql() { docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U postgres -d "$1" -Atqc "$2"; }
+rm -rf .backup.?????? # a killed run's leftovers go before the disk is measured, or no retry ever fits
+sql postgres "drop database if exists restore_check"
 size="$(sql postgres "select pg_database_size('app')")"
 free="$(df -B1 --output=avail /opt/app /var/lib/docker | tail -n +2 | sort -n | head -n 1)"
 (( free > 3 * size + 2147483648 )) || # dump + encrypted dump + restored copy, on the disk the live database writes to
   { echo "refused: $free bytes free, a restore check needs 3 x $size + 2 GiB" >&2; exit 1; }
-rm -rf .backup.?????? && work="$(mktemp -d /opt/app/.backup.XXXXXX)" # the lock is ours: leftovers are from a killed run
+work="$(mktemp -d /opt/app/.backup.XXXXXX)"
 trap 'rm -rf "$work"; sql postgres "drop database if exists restore_check"' EXIT
 before="$(sql app "$CHECK_SQL")"
 docker compose exec -T db pg_dump -U postgres -d app --format=custom >"$work/dump"
 after="$(sql app "$CHECK_SQL")"
-sql postgres "drop database if exists restore_check"
 sql postgres "create database restore_check template template0"
 docker compose exec -T db pg_restore -U postgres -d restore_check --exit-on-error <"$work/dump"
 restored="$(sql restore_check "$CHECK_SQL")"
@@ -232,7 +236,7 @@ echo "backup=ok rows=$restored object=$object"
 |---|---|
 | The dead-man service alerts when the ping is **missing** for 26 h | a job that never ran reports no failure → [scheduled jobs](alerting.md#-scheduled-jobs-and-backups) |
 | `age` private key in the vault, never on the box; the bucket itself locks objects and expires them after 30 days | a stolen box can neither read nor erase old backups |
-| Weekly, on another machine: `rclone cat "$REMOTE/<file>" \| age -d -i backup.key \| pg_restore --exit-on-error -d "$SCRATCH_URL"` | the only proof that the key and the off-box copy work |
+| Weekly, on another machine: `rclone cat "$REMOTE/<file>" \| age -d -i backup.key \| pg_restore --exit-on-error --no-owner --no-acl -d "$SCRATCH_URL"` | the only proof that the key and the off-box copy work. That server has no `app_owner` or `app_web`, so ownership is left out |
 | Refused for disk → a bigger disk, or restore on the other machine every night instead of here | a full disk stops the live database, which is worse than a missed check |
 | Uploaded files go to [object storage](../stack/databases.md#r2-for-blobs), never a volume | this script backs up Postgres only |
 | Box lost: steps 1–3, `IMAGE=x docker compose up -d --wait db`, restore into `app`, then `bin/deploy` | up to 24 h of data is lost. Not acceptable → managed Postgres or WAL archiving |

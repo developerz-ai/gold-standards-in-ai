@@ -13,20 +13,18 @@ if [[ ${1:-} == --check ]]; then
     check=1
     shift
 fi
-root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
+bin=$(cd "$(dirname "$0")" && pwd)
+root=${1:-$bin/..}
 cd "$root"
 [[ $# -le 1 ]] || { printf 'llms-txt: usage: bin/llms-txt [--check] [root]\n' >&2; exit 2; }
 [[ -d docs ]] || { printf 'llms-txt: no docs directory, refused to grade\n' >&2; exit 75; }
+[[ -r $bin/fences.awk ]] || { printf 'llms-txt: missing bin/fences.awk, refused to grade\n' >&2; exit 75; }
 
 row='^- \[([^]]+)\]\((docs/[^)]+)\) — (.*)$'
-fence='^ *```' # the same rule as bin/check-docs: a fenced row is an example
 map=''
 listed=$'\n' # the rows' own paths: a link inside a hook is not a row
 in_map=0
-fenced=0
 while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line =~ $fence ]]; then fenced=$((1 - fenced)); fi
-    [[ $fenced -eq 0 ]] || continue
     case $line in
         '## '*'The full map') in_map=1 ;;
         '## '*) in_map=0 ;;
@@ -40,7 +38,7 @@ while IFS= read -r line || [[ -n $line ]]; do
             fi
             ;;
     esac
-done < README.md
+done < <(awk -f "$bin/fences.awk" < README.md)
 
 missing=()
 while IFS= read -r doc; do

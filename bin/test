@@ -550,6 +550,25 @@ assert_gate 'gate passes another checkout with a fresh llms.txt' 0 ''
 printf 'stale\n' > "$root/llms.txt"
 assert_gate 'gate refuses another checkout with a stale llms.txt' 1 \
     'llms-txt: llms.txt does not match the README. fix: bin/llms-txt'
+sed -i.bak 's/The full map/The whole map/' "$root/README.md"
+assert_gate 'gate refuses another checkout whose map heading was renamed' 1 \
+    'llms-txt: not in the full map of README.md: docs/topic.md
+llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
+
+# A longer fence holds a shorter one, and ~~~ is a fence too: both scripts read them as GitHub does.
+new_fixture
+printf '# Topic\n' > "$root/docs/topic.md"
+printf '[topic.md](topic.md)\n' >> "$root/docs/README.md"
+# shellcheck disable=SC2016 # the backticks are Markdown
+printf '\n````text\n```\n[gone](docs/a.md)\n````\n\n## The full map\n\n````text\n```\n- [no.md](docs/no.md) — an example\n````\n~~~markdown\n```\n- [tilde.md](docs/tilde.md) — an example\n~~~\n- [topic.md](docs/topic.md) — the hook\n' >> "$root/README.md"
+assert_llms 'rows inside longer and tilde fences are not map rows' 0 ''
+assert_result 'the real row after nested fences is the only one' 0 \
+    '- [topic.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/topic.md): the hook' \
+    0 "$(grep '^- ' "$root/llms.txt")"
+assert_gate 'links inside longer and tilde fences are not checked' 0 ''
+# shellcheck disable=SC2016 # the backticks are Markdown
+printf '\n````text\n```\n````\n[after](docs/after.md)\n' >> "$root/README.md"
+assert_validation 'a broken link after a nested fence is still found' 1 './README.md docs/after.md'
 
 printf '%s passed; %s failed\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]

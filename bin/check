@@ -68,8 +68,9 @@ if [[ $root == "$repo_root" ]]; then
     start public-tree-self-test "$repo_root/bin/check-public-tree" --self-test
     start public-tree "$repo_root/bin/check-public-tree"
 fi
-# Any checkout of this repository has the map llms.txt is made from; a small fixture tree has not.
-if [[ $root == "$repo_root" ]] || grep -qs '^## .*The full map$' "$root/README.md"; then
+# Any checkout of this repository, known by its files: a renamed heading must turn the gate red,
+# not switch the step off. A small fixture tree has neither file.
+if [[ $root == "$repo_root" || -e $root/llms.txt || -e $root/bin/llms-txt ]]; then
     start llms-txt "$repo_root/bin/llms-txt" --check "$root"
 fi
 if [[ $run_tests -eq 1 ]]; then

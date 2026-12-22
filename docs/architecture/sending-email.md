@@ -63,22 +63,23 @@ await db.transaction(async (tx) => {
   await outbox.enqueue(tx, "send-mail", { mail: "receipt", orderId: order.id });   // a pointer, not HTML
 });
 
-// worker: the first try fixes address and bytes; every retry sends exactly those
-const key = `receipt:${orderId}`;
-const mail = await mailSends.getOrCreate(key, async () => {            // unique (key)
-  const order = await orders.get(orderId);
-  return { to: await recipientOf(order), ...render(receipt, order) };  // now: it may have changed since the order
-});
-if (await suppressions.blocks(mail.to, receipt.class)) return { outcome: "suppressed" };
-await mailer.send(mail, { idempotencyKey: key });                      // then drop the saved body
+// worker: one key = one address and one body, saved before the first try
+const order = await orders.get(orderId);
+const to = await recipientOf(order);                                   // now, on every try: it may have changed
+if (await suppressions.blocks(to, receipt.class)) return { outcome: "suppressed" };
+const key = `receipt:${order.id}:${sha256(to).slice(0, 16)}`;          // a new address is a new mail, never a retry
+const mail = await mailSends.getOrCreate(key, () => ({ to, ...render(receipt, order) }));   // unique (key)
+if (mail.sentAt) return { outcome: "sent" };                           // a replay after success
+await mailer.send(mail, { idempotencyKey: key });
+await mailSends.markSent(key);                                         // one update: set sent_at, drop the body
 ```
 
 Why the row and the relay → [transactional outbox](../system-design/outbox-and-delivery.md#-transactional-outbox--the-commit-is-the-enqueue).
 
 | Rule | Why |
 |---|---|
-| Key = template name + the thing it is about. No time, no random | with `signup:42` alone, the welcome mail and the verify mail are one mail |
-| Same key → same address and same bytes, from the saved row. Mail that carries a live token is the exception: never saved, [a new key per try](customer-accounts.md#-mailed-tokens) | Resend answers `409` to a reused key with another body. It also forgets keys after 24 h: stop retrying before that |
+| Key = template name + the thing it is about + a hash of the address. No time, no random | with `signup:42` alone, the welcome mail and the verify mail are one mail |
+| Same key → same address and same bytes, from the saved row. Mail that carries a live token is the exception: never saved, [a new key per try](customer-accounts.md#-mailed-tokens) | Resend answers `409` to a reused key with another body. It also forgets keys after 24 h: stop retrying before that, and delete bodies that were never sent |
 | Postmark, SES and SMTP document no idempotency key | a retry after a timeout can send twice. Fine for a digest; for a legal notice, [record, then act](../system-design/outbox-and-delivery.md#-steps-you-cannot-repeat--record-then-act) |
 | Retry `429`, `5xx` and timeouts. Bad address, inactive recipient, bad credential → stop | the fifth try fails the same way |
 | Reminders re-read the state before sending | "your payment failed", mailed to someone who just paid |
@@ -166,7 +167,7 @@ test("a reset request mails one link", async () => {
 ```
 
 - Unit tests use an in-memory driver with the same interface. Mailpit proves the SMTP path and serves the browser journey: sign up, open the mail, click the link → [testing.md](testing.md#-e2e--committed-journeys-not-ad-hoc-clicking).
-- Also test: rolled-back transaction → no mail · job run twice → one mail · suppressed address → no mail · unsubscribe, then hard bounce → `security` mail blocked too · address changed between two tries → the same bytes to the first address · `GET` unsubscribe changes nothing · `security` mail carries no unsubscribe header.
+- Also test: rolled-back transaction → no mail · job run twice → one mail · suppressed address → no mail · unsubscribe, then hard bounce → `security` mail blocked too · address changed between two tries → nothing more to the old one, one mail to the new · job replayed after success → no second mail · `GET` unsubscribe changes nothing · `security` mail carries no unsubscribe header.
 - Capture proves content, not delivery. Before launch, send to a real Gmail and Outlook inbox and read `Authentication-Results`: `spf=pass dkim=pass dmarc=pass`.
 
 ## 🚨 Alert on

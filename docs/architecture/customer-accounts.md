@@ -77,9 +77,11 @@ export async function consumeMailToken(tx: Tx, purpose: Purpose, raw: string) {
   if (!row) throw new LinkInvalidError();                         // unknown, used, expired: one answer
   return { email: row.email as ProvenEmail, inviteHash: row.inviteHash };
 }
-export async function openAccount(tx: Tx, email: ProvenEmail, inviteHash: Buffer | null = null) {
-  await tx.insert(users).values({ id: Bun.randomUUIDv7(), email, emailVerifiedAt: sql`now()` })
-    .onConflictDoNothing({ target: users.email });                // a racing sign-up waits here
+type Open = { inviteHash?: Buffer | null; onlyNew?: boolean };
+export async function openAccount(tx: Tx, email: ProvenEmail, { inviteHash = null, onlyNew = false }: Open = {}) {
+  const made = await tx.insert(users).values({ id: Bun.randomUUIDv7(), email, emailVerifiedAt: sql`now()` })
+    .onConflictDoNothing({ target: users.email }).returning({ id: users.id });   // a racing sign-up waits here
+  if (onlyNew && made.length === 0) throw new AccountExistsError();   // the insert decides, never an earlier lookup
   const [user] = await tx.select().from(users).where(eq(users.email, email)).for("update");
   if (!user || user.suspendedAt) throw new LinkInvalidError();
   const [invite] = inviteHash ? await tx.delete(invitations)
@@ -96,12 +98,12 @@ export async function openAccount(tx: Tx, email: ProvenEmail, inviteHash: Buffer
 }
 export const signInWithLink = (db: Db, raw: string) => db.transaction(async (tx) => {
   const { email, inviteHash } = await consumeMailToken(tx, "sign_in", raw);
-  return startSession(tx, await openAccount(tx, email, inviteHash));   // raw token → __Host- cookie
+  return startSession(tx, await openAccount(tx, email, { inviteHash }));   // raw token → __Host- cookie
 });
 ```
 
 - What must exist with an account (terms version, trial, ledger account) is one more insert in `openAccount`. What leaves the database goes through the [outbox](../system-design/outbox-and-delivery.md#-transactional-outbox--the-commit-is-the-enqueue).
-- **`startSession` is the only function that issues a session, and it reads `suspended_at` itself**, in the same transaction. Every door passes through it, a known OAuth subject included; a check in each door is one door short.
+- **`startSession` is the only function that issues a session. It locks the user row (`for update`), then reads `suspended_at`.** Suspending takes the same lock, so no session slips in after the others were ended. Every door passes through it, a known OAuth subject included; a check in each door is one door short.
 - An invited person joins that org and gets no empty org of their own. A forwarded invitation joins nobody: the proven address must match.
 
 ## 🥇 Which door first
@@ -145,8 +147,8 @@ Over the limit: the same `202`, no mail, one log line. Failed sign-ins and faile
 | Provider says | Do |
 |---|---|
 | Known `(provider, sub)` | sign in that user, whatever the email says today, through `startSession`: suspended stays out |
-| New `sub`, no account has that address, and Google owns the mailbox: `@gmail.com`, or `email_verified: true` with `hd` set | `openAccount` with that address, then insert the identity |
-| New `sub`, an account **has** that address | sign in to that account first, by link or passkey; link from inside. A company gives a leaver's address to the next person, with a new `sub` |
+| New `sub`, no account has that address, and Google owns the mailbox: `@gmail.com`, or `email_verified: true` with `hd` set | `openAccount(…, { onlyNew: true })`, then insert the identity, in one transaction |
+| New `sub`, an account **has** that address (`AccountExistsError`) | sign in to that account first, by link or passkey; link from inside. A company gives a leaver's address to the next person, with a new `sub` |
 | New `sub`, any other address, verified or not | create and link nothing; offer the mailed link, then link the identity. [Google checked that inbox once](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), and it may have a new owner |
 | Entra ID | key on `tid` + `oid`; [a tenant admin can control `email`](https://learn.microsoft.com/en-us/entra/identity-platform/claims-validation), so treat it as not verified |
 
@@ -203,6 +205,7 @@ await writeFile("tmp/auth/state.json", JSON.stringify({ cookies: [cookie], origi
 | Open a forwarded or replaced invitation | no membership in that org |
 | Sign in with an unverified provider address; a known `sub` with a new address | nothing created; the same user |
 | A new `sub` on an address that has an account; a known `sub` of a suspended user | nothing linked, no session; no session |
+| A mailed sign-up commits while the OAuth sign-up for that address is waiting; a suspension commits while a sign-in waits | no identity, no session; no session |
 | `POST` the library's password sign-up route | refused, 0 users |
 | Reset a password; remove a member; two owners leave at once; one owner schedules deletion, then the other leaves | 0 sessions; 0 sessions in that org; one is refused; the second is refused |
 | Insert `Ana@Example.com`, or a session with no membership, by hand | Postgres refuses |
