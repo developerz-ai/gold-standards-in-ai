@@ -42,29 +42,45 @@ if [[ ! -d $root ]]; then
 fi
 root=$(cd "$root" && pwd)
 
-# The validator's status passes through unchanged: 75 (refused to grade), 1 (a
-# validation diagnostic) or 0. Never collapse 75 into another code.
-validator_status=0
-bash "$repo_root/bin/check-docs" "$root" || validator_status=$?
-if [[ $validator_status -ne 0 ]]; then
-    exit "$validator_status"
-fi
+# The steps share nothing, so they run at the same time. Each writes to its own
+# file and is replayed in order: the first red step prints and its status passes
+# through unchanged - 75 (refused to grade) never collapses into another code.
+logs=$(mktemp -d "${TMPDIR:-/tmp}/check.XXXXXXXX")
+trap 'rm -rf -- "$logs"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+names=()
+pids=()
+start() {
+    local name=$1
+    shift
+    names+=("$name")
+    bash "$@" >"$logs/$name.out" 2>"$logs/$name.err" &
+    pids+=("$!")
+}
+
+start docs "$repo_root/bin/check-docs" "$root"
 # The public-tree guard reads this repository's own tracked files, so it runs for this tree only,
 # never for a fixture tree a test points the gate at.
 if [[ $root == "$repo_root" ]]; then
-    bash "$repo_root/bin/check-public-tree" --self-test
-    bash "$repo_root/bin/check-public-tree"
+    start public-tree-self-test "$repo_root/bin/check-public-tree" --self-test
+    start public-tree "$repo_root/bin/check-public-tree"
+fi
+if [[ $run_tests -eq 1 ]]; then
+    start test "$repo_root/bin/test"
 fi
 
-if [[ $run_tests -eq 0 ]]; then
-    exit 0
-fi
-
-# A regression failure keeps its own status.
-if test_output=$(bash "$repo_root/bin/test" 2>&1); then
-    :
-else
-    status=$?
-    printf '%s\n' "$test_output"
-    exit "$status"
-fi
+result=0
+for i in "${!pids[@]}"; do
+    status=0
+    wait "${pids[$i]}" || status=$?
+    [[ $result -eq 0 ]] || continue
+    # The regression suite lists every fixture: worth reading only when it is red.
+    if [[ ${names[$i]} != test || $status -ne 0 ]]; then
+        cat "$logs/${names[$i]}.out"
+        cat "$logs/${names[$i]}.err" >&2
+    fi
+    result=$status
+done
+exit "$result"

@@ -453,5 +453,26 @@ new_fixture
 printf '[Home](README.md#fixture "Home")\n' >> "$root/README.md"
 assert_validation 'link title is stripped before validation' 0 ''
 
+# The same target reached through '..' segments is one file: a live fragment
+# resolves and a dead one is reported with the link as written.
+new_fixture
+mkdir -p "$root/docs/one" "$root/docs/two"
+printf '[One](one/README.md)\n[Two](two/README.md)\n' > "$root/docs/README.md"
+printf '# One\n' > "$root/docs/one/README.md"
+cat > "$root/docs/two/README.md" <<'MARKDOWN'
+[Live](../one/README.md#one)
+[Live](../../docs/one/../one/README.md#one)
+[Dead](../../docs/one/README.md#two)
+MARKDOWN
+assert_validation 'fragment through parent segments resolves to the same file' 1 './docs/two/README.md ../../docs/one/README.md#two dead anchor'
+
+# A '..' at the root leaves the tree: it never collapses onto a file inside it
+# that shares the name.
+new_fixture
+printf '# Outside\n' > "$fixtures/shared.md"
+printf '# Inside\n' > "$root/shared.md"
+printf '[Out](../shared.md#outside)\n[Not in](../shared.md#inside)\n' >> "$root/README.md"
+assert_validation 'fragment outside the root is read outside the root' 1 './README.md ../shared.md#inside dead anchor'
+
 printf '%s passed; %s failed\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]
