@@ -53,7 +53,7 @@ Also rejected — specifically for anything an agent or model touches.
 
 ## Ship the guard with the fix
 
-Every PR that fixes a defect that *could recur* also ships its mechanical guard — a lint rule, a contract test, an assertion at the seam. Fix the pattern, not the instance → [../writing-for-agents/guards-and-gotchas.md](../writing-for-agents/guards-and-gotchas.md).
+Every fix ships the test that failed first. A defect with a **named way to recur** also ships its mechanical guard: a type if one can do it, else a lint rule, a contract test, an assertion at the seam. Fix the pattern, not the instance; once and cheap is a coincidence, not a pattern → [../writing-for-agents/guards-and-gotchas.md](../writing-for-agents/guards-and-gotchas.md).
 
 And if it felt bad, automate it **in the same PR**: the same three commands again, prints added then deleted, setup knowledge in one head, a command that answers with silence instead of an error. Don't tell the next person to be careful.
 

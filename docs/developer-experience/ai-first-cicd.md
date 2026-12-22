@@ -88,7 +88,7 @@ jobs:
     outputs: { api: ${{ steps.f.outputs.api }}, router: ${{ steps.f.outputs.router }} }
     steps:
       - id: f
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             api:    ['apps/api/**', 'packages/**']

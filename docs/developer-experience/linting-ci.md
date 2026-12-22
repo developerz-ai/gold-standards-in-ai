@@ -69,8 +69,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: useblacksmith/setup-bun@v2
-        with: { bun-version: latest }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: .bun-version }
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
@@ -88,7 +88,7 @@ strategy:
       - { image: product-api, dockerfile: docker/api.Dockerfile }
       - { image: product-web, dockerfile: docker/web.Dockerfile }
 steps:
-  - uses: docker/build-push-action@v5
+  - uses: docker/build-push-action@v7
     with:
       push: ${{ github.ref == 'refs/heads/main' }}
       tags: |
@@ -108,10 +108,10 @@ The agent waits on CI before it can merge or deploy, so CI latency taxes every l
 Fast is half of it. What each run costs, and which runs should not start → [cheap-cicd.md](cheap-cicd.md).
 
 ```yaml
-- uses: useblacksmith/setup-bun@v2          # cached bun
-  with: { bun-version: latest }
+- uses: oven-sh/setup-bun@v2
+  with: { bun-version-file: .bun-version }  # one pin: laptop and CI
 - run: bun install --frozen-lockfile        # restored from cache
-- uses: docker/build-push-action@v5
+- uses: docker/build-push-action@v7
   with:
     cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ matrix.image }}:buildcache
     cache-to:   type=registry,ref=${{ env.REGISTRY }}/${{ matrix.image }}:buildcache,mode=max
@@ -142,7 +142,7 @@ Don't test or build the whole monorepo on every PR. Detect which packages/apps c
 ```yaml
 # build only images whose context changed
 - id: changes
-  uses: dorny/paths-filter@v3
+  uses: dorny/paths-filter@v4
   with:
     filters: |
       api: ['apps/api/**', 'packages/**']
@@ -153,7 +153,7 @@ A gate on a job's output fails open when the detector errors — a skipped requi
 Combine with the deploy matrix so an unchanged app is never rebuilt — the single biggest CI win on a large monorepo.
 
 ## Parallel tests — super fast
-- **Bun** runs test files in parallel by default; split big suites across CI workers with a matrix shard.
+- **Bun** runs test files one after another unless told otherwise: `bun test --parallel` uses one worker per core, `--shard=1/4` splits a big suite across CI jobs.
 - **Isolate stateful stores per worker** (own DB index, `FLUSHDB`/truncate in teardown) so parallelism is safe → [../architecture/testing.md](../architecture/testing.md).
 - Keep the unit suite under ~10s and the full gate under ~5 min — a slow suite slows every agent loop.
 
@@ -170,7 +170,7 @@ On merge to `main`, a matrix job builds one image per app (with the caching abov
 | Docker build | < 3 min (layer caching) |
 
 ## Automated AI code review
-Put an **AI reviewer on every PR** — CodeRabbit works well. It catches bugs, suggests improvements, writes the high-level summary, and enforces repo-specific rules *before* a human looks. With an [autonomous agent](../ai-agents/orchestration.md) opening PRs, an automated reviewer is the second pair of eyes that keeps the loop honest at machine speed.
+Put an **AI reviewer on every PR** — CodeRabbit works well. It catches bugs, suggests improvements, writes the high-level summary, and enforces repo-specific rules. With an [autonomous agent](../ai-agents/orchestration.md) opening PRs, an automated reviewer is the second pair of eyes that keeps the loop honest at machine speed.
 
 Configure it with path-scoped instructions so it knows your conventions:
 ```yaml
@@ -182,4 +182,4 @@ reviews:
 ```
 A second, repo-owned reviewer agent with a narrow brief (silent failures, convention drift, security) catches what a generic reviewer doesn't → [reviewer-agents](../writing-for-agents/reviewer-agents.md).
 
-The human still merges. Pin third-party actions to a commit SHA, and run a secret-scan job on PRs.
+The agent merges once every machine gate is green → [merge → deploy](ai-first-cicd.md#6-merge--deploy-without-a-human-bottleneck). Pin third-party actions to a commit SHA, and run a secret-scan job on PRs.

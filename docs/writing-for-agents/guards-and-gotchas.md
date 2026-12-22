@@ -124,7 +124,7 @@ Every file an agent reads is an instruction channel. A PR (or a dependency's ven
 | Zero-width / bidi control chars (`U+200B–U+200D`, `U+2060`, `U+FEFF`, `U+202A–U+202E`, `U+2066–U+2069`) | invisible to the reviewer, read by the model |
 | HTML comments (`<!-- … -->`) not on the allowlist | renders as nothing on GitHub, reaches the model verbatim |
 | `ANTHROPIC_BASE_URL` in any committed settings `env` | reroutes API traffic — and the key — to someone else's endpoint |
-| `enableAllProjectMcpServers` in committed settings | a PR that adds a server to `.mcp.json` would auto-start it on every box; approve per box in the gitignored `.claude/settings.local.json` |
+| `enableAllProjectMcpServers` in committed settings | a PR that adds a server to `.mcp.json` would auto-start it on every box. `bin/setup` writes the **named** servers (`enabledMcpjsonServers`) into the gitignored `.claude/settings.local.json`: no prompt per box, and a new server still needs a reviewed line |
 
 ```bash
 rg -nP '[\x{200B}-\x{200D}\x{2060}\x{FEFF}\x{202A}-\x{202E}\x{2066}-\x{2069}]' CLAUDE.md AGENTS.md .claude skills .mcp.json

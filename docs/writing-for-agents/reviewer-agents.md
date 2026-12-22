@@ -73,7 +73,7 @@ Several narrow, read-only reviewers find more than one broad one, because each g
 | **Comments** | Check each comment against the code | `inaccurate` · `stale` · `incomplete` · `low-value` (restates the code) |
 
 - Pick lenses by diff: types changed → type-design; tests changed or missing → test-quality; error paths touched → silent-failure. The correctness lens always runs.
-- Lenses run on a cheaper/faster model. The final verdict runs on the top tier of the current models overview (as of 2026-11-09: `claude-fable-5-1`; `claude-opus-5-5` is the tier below).
+- Lenses run on a cheaper/faster model. The final verdict runs on the top tier of the current models overview (as of 2026-12-22: `claude-fable-5-2`; `claude-opus-5-6` is the tier below).
 - Any finding that will recur → climb the [guards ladder](guards-and-gotchas.md#the-ladder--pick-the-cheapest-rung-that-actually-binds) in the same PR. A reviewer catching the same shape twice is a missing lint rule.
 
 ## 🔁 The review loop: fresh eyes every round
@@ -87,6 +87,7 @@ diff ──▶ reviewer(s), fresh context, same rubric ──▶ PASS ──▶ 
 |---|---|
 | **New reviewer every round**; never pass on earlier findings or the builder's summary | A reviewer that saw round 1 anchors on it and re-checks only those items |
 | **Rubric = objective PASS/FAIL per criterion**: correctness, security, error handling, completeness, internal consistency, no regressions, plus a per-language row (type safety, migration safety) | Rubber-stamps or style flags → tighten the rubric, not the reviewer |
+| **Another round only for a correctness or security finding.** Naming, style and taste are fixed and merged without one | A round costs a full read of the diff; taste never converges |
 | **Fix only what's flagged.** No drive-by refactors inside a fix round | New edits mean new surface, and the loop never converges |
 | **Stop on non-convergence**: a round that resolves nothing, or the same finding comes back twice | [Stall rule](../ai-agents/agent-work-limits.md#the-one-bound-that-stays-lack-of-progress), never a round cap. Report what's left and why |
 | **About three rounds on one doc or feature and still new findings → stop patching.** Merge when every required gate passes (CI **and** the review verdict) and no open finding is a correctness or security bug, fixing the rest forward; otherwise shrink or delete the feature and re-run the gates | Late rounds trade nitpicks for new surface; a design that keeps generating findings is the finding |

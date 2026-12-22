@@ -382,7 +382,7 @@ Same architecture — a skill *is* progressive disclosure (description in the sy
 
 **The combination worth stealing:** the skill carries *strategy* (when to use this server, the 5 daily recipes, house conventions, what not to do — stable), the tool carries *current truth* (full list, exact params, whatever shipped this morning). The skill ends with "for anything not listed here, call `docs({q:...})`."
 
-*As of 2026-09: skills-served-over-MCP is moving fast — check current client support before betting on it; it would collapse this tradeoff entirely.*
+*As of 2026-12: Skills over MCP is a final MCP extension (`io.modelcontextprotocol/skills`, SEP-2640). Claude Code reads them from v2.1.331, ChatGPT in part, most other clients not at all. Serve skills to clients that read them and keep the `docs` tool for the rest.*
 
 ## ✅ Checklist
 

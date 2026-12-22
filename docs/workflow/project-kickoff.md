@@ -28,7 +28,8 @@ Don't hand-write it. An **`/initial-idea`** slash command turns one paragraph in
 /initial-idea A tool where teams submit expense receipts, an approver
               signs off, and finance exports a monthly report.
 
-→ writes docs/spec.md (problem, users, flows, data sketch, stack deltas)
+→ writes docs/spec.md, one page (problem, users, flows, data sketch, stack deltas);
+  a subsystem that outgrows it moves to docs/idea/<subsystem>.md
 → proposes milestones: [auth, receipts, approvals, export, billing]
 ```
 

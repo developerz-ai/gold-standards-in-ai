@@ -71,7 +71,7 @@ The plan structure maps 1:1 onto GitHub:
 | Each `<NN>-<aspect>.md` slice | An **issue** |
 | `status.yml` `evidence` | The PR / commit refs that close each issue |
 
-So a plan is the source of truth; the issues/milestone are its projection onto the tracker. See [project-kickoff.md](project-kickoff.md).
+So a plan is the source of truth; the issues/milestone are its projection onto the tracker. Built in one session by one team → skip the issues: `status.yml` tracks it, and only deferred work becomes an issue. See [project-kickoff.md](project-kickoff.md).
 
 ## Labels convention
 | Group | Values |

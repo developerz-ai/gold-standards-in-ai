@@ -86,6 +86,7 @@ Long form and self-check list: [docs/writing-for-agents/compressed-config.md](do
 |---|---|
 | The map of every doc | [README.md](README.md) |
 | The thesis | [docs/00-philosophy.md](docs/00-philosophy.md) |
+| What wins when two rules conflict: output, quality, speed | [docs/workflow/output-first.md](docs/workflow/output-first.md) |
 | The house writing rules, long form | [docs/writing-for-agents/compressed-config.md](docs/writing-for-agents/compressed-config.md) |
 | How to write a project brain | [docs/writing-for-agents/claude-md.md](docs/writing-for-agents/claude-md.md) |
 | The doc workflow, end to end | [.claude/commands/feature.md](.claude/commands/feature.md) |

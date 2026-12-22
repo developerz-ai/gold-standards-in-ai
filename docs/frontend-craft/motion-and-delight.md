@@ -110,13 +110,13 @@
 <For each={items()}>{(it, i) => <li style={{ "--i": i() }}>{it.name}</li>}</For>
 ```
 
-## 🧭 Modern CSS primitives (as of 2026-09)
+## 🧭 Modern CSS primitives (as of 2026-12)
 | Primitive | What it replaces | Support |
 |---|---|---|
-| `@starting-style` + `transition-behavior: allow-discrete` | JS mount timers for enter/exit of `display:none`, `<dialog>`, popover | All engines |
+| `@starting-style` + `transition-behavior: allow-discrete` | JS mount timers for enter/exit of `display:none`, `<dialog>`, popover | Chromium, Safari; Firefox partial (`display` does not transition) |
 | Same-document View Transitions (`document.startViewTransition`) | FLIP libraries for state morphs | All engines |
-| Cross-document View Transitions (`@view-transition { navigation: auto; }`) | SPA-only page morphs | Chromium, Safari; not Firefox |
-| Scroll-driven (`animation-timeline: scroll()` / `view()`) | Scroll listeners, IntersectionObserver reveals | Chromium, Safari; Firefox behind flag |
+| Cross-document View Transitions (`@view-transition { navigation: auto; }`) | SPA-only page morphs | Chromium 126+, Safari 18.2+, Firefox 162+ |
+| Scroll-driven (`animation-timeline: scroll()` / `view()`) | Scroll listeners, IntersectionObserver reveals | Chromium 115+, Safari 26+, Firefox 159+ |
 | `@property` typed custom props | JS tweening of gradients/angles | All engines |
 | `interpolate-size: allow-keywords` | Measured `height: auto` hacks | Chromium only → fallback `grid-template-rows: 0fr → 1fr` |
 | `linear()` | JS spring runtimes for simple cases | All engines |

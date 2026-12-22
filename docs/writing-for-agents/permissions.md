@@ -23,7 +23,7 @@ Safety lives in the **tools and the pipeline**, not in withholding capability �
 
 | Risk | Handled by |
 |---|---|
-| Bad code lands | `bin/check` before every commit (a `CLAUDE.md` rule) + the same gate in CI + PR review → [ai-first-cicd.md](../developer-experience/ai-first-cicd.md) |
+| Bad code lands | `bin/check` before every push (a `CLAUDE.md` rule) + the same gate in CI + PR review → [ai-first-cicd.md](../developer-experience/ai-first-cicd.md) |
 | Prod data damage | audited DB gateway, per-grant roles, backups — the tool, not a prompt → [tools-and-mcp.md](../ai-agents/tools-and-mcp.md#audited-capability-access-the-gateway-pattern) |
 | Leaked credentials | creds never reach the agent; it gets its own identity → [secrets.md](../infrastructure/secrets.md) |
 | Hostile input steering the agent | data-flow design → [untrusted-input.md](../ai-agents/untrusted-input.md) |

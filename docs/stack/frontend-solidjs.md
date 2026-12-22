@@ -6,7 +6,7 @@ SolidJS is the default web UI: React-like ergonomics, fine-grained reactivity, t
 | App type | Tooling |
 |---|---|
 | **Closed platform behind login** (dashboard, wallet, admin) | **SPA** — Solid + **Vite** + `@solidjs/router` |
-| **Public site** for SEO (marketing, content, blog, docs) | **SSR/SSG** — **SolidStart** on **Vinxi** |
+| **Public site** for SEO (marketing, content, blog, docs) | **SSR/SSG** — **SolidStart** 2 on **Vite** |
 | Browser extension | **WXT** (`@wxt-dev/module-solid`) |
 
 ### The rule: SSR is only for SEO
@@ -50,9 +50,10 @@ export function App() {
 
 ## SSR with SolidStart
 ```json
-{ "scripts": { "dev": "vinxi dev", "build": "vinxi build", "start": "vinxi start" },
-  "dependencies": { "@solidjs/start": "^1", "@solidjs/router": "^0.15", "vinxi": "^0.4", "solid-js": "^1.9" } }
+{ "scripts": { "dev": "vite dev", "build": "vite build", "start": "node .output/server/index.mjs" },
+  "dependencies": { "@solidjs/start": "^2", "@solidjs/router": "^1", "vite": "^8", "nitro": "^3.0.260610-beta", "solid-js": "^1.9" } }
 ```
+`vite.config.ts` loads the `solidStart()` and `nitro()` plugins. As of 2026-12 stay on `solid-js` 1.9 and router 1: SolidStart 2.2 does not accept their 2.x.
 
 ## Extension with WXT
 ```ts

@@ -87,7 +87,7 @@ Answer these, write them into section 1 of `DESIGN.md`, then derive tokens.
 ## 🦴 The section skeleton
 Two dialects exist in the wild; both work. Pick one per repo, keep headings **exact** ("Colors", not "Color Palette"; tooling parses them).
 
-| # | Classic (9 sections) | Spec (8 canonical + frontmatter) |
+| # | Classic (9 sections) | Spec (10 canonical + frontmatter) |
 |---|---|---|
 | 1 | Visual Theme & Atmosphere | Overview |
 | 2 | Color Palette & Roles | Colors |
@@ -95,9 +95,10 @@ Two dialects exist in the wild; both work. Pick one per repo, keep headings **ex
 | 4 | Component Stylings | Layout |
 | 5 | Layout Principles | Elevation & Depth |
 | 6 | Depth & Elevation | Shapes |
-| 7 | Do's and Don'ts | Components |
-| 8 | Responsive Behavior | Do's and Don'ts |
-| 9 | Agent Prompt Guide | (responsive → Layout; motion → Overview/Components) |
+| 7 | Do's and Don'ts | Motion & Micro-interaction |
+| 8 | Responsive Behavior | Voice & Content Strategy |
+| 9 | Agent Prompt Guide | Components |
+| 10 | — | Do's and Don'ts (responsive → Layout) |
 
 What each section must hold:
 
@@ -115,8 +116,8 @@ What each section must hold:
 | Agent Prompt Guide | Quick color reference + 3–5 paste-ready component prompts | spec dialect |
 | Known Gaps | What wasn't observed / still undecided | nothing open |
 
-### Spec-dialect frontmatter rules (as of 2026-09)
-- Top-level groups: **only** `colors`, `typography`, `rounded`, `spacing`, `components`. Shadows, motion, breakpoints go in prose (or a sidecar JSON), never invented top-level keys.
+### Spec-dialect frontmatter rules (as of 2026-12)
+- Top-level groups: **only** `colors`, `typography`, `rounded`, `spacing`, `motion`, `components`, plus the metadata keys `version`, `name`, `description`, `omitted`. A motion token holds `duration` (in `ms`), `delay`, `timingFunction`. Shadows and breakpoints go in prose (or a sidecar JSON), never invented top-level keys.
 - Token refs: `{colors.primary}`. Components may reference primitives; **primitives never reference each other**.
 - Component sub-tokens are limited: `backgroundColor`, `textColor`, `typography`, `rounded`, `padding`, `size`, `height`, `width`. Variants = sibling keys (`button-primary`, `button-primary-hover`).
 - Keep the project's canonical color format (OKLCH stays OKLCH). **Frontmatter is normative**: prose names the token, never restates a different value.
