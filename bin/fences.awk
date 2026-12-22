@@ -48,10 +48,10 @@ FNR == 1 {
     low = tolower(text)
     if (raw == "") {
         if (low ~ /^<!--/) raw = "-->"
-        else if (low ~ /^<!\[cdata\[/) raw = "]]>"
+        else if (text ~ /^<!\[CDATA\[/) raw = "]]>"
         else if (low ~ /^<\?/) raw = "?>"
         else if (low ~ /^<![a-z]/) raw = ">"
-        else if (low ~ /^<(pre|script|style|textarea)/) raw = "</"
+        else if (low ~ /^<(pre|script|style|textarea)([ \t>]|$)/) raw = "</"
     }
     if (raw == "</" ? low ~ /<\/(pre|script|style|textarea)>/ : raw != "" && index(low, raw)) raw = ""
     prev = text
