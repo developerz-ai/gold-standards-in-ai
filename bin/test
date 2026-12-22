@@ -555,7 +555,7 @@ assert_gate 'gate refuses another checkout whose map heading was renamed' 1 \
     'llms-txt: not in the full map of README.md: docs/topic.md
 llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
 
-mkdir "$root/bin" && : > "$root/bin/check" && rm "$root/llms.txt"
+mkdir "$root/bin" && : > "$root/bin/check-docs" && rm "$root/llms.txt"
 assert_gate 'gate refuses another checkout that lost llms.txt' 1 \
     'llms-txt: not in the full map of README.md: docs/topic.md
 llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
@@ -565,6 +565,10 @@ new_fixture
 # shellcheck disable=SC2016 # the backticks are Markdown
 printf '\ntext\n\n    ```\n\n[gone](docs/gone.md)\n' >> "$root/README.md"
 assert_validation 'an indented code line does not open a fence' 1 './README.md docs/gone.md'
+new_fixture
+# shellcheck disable=SC2016 # the backticks are Markdown
+printf '\n- item\n\n  ```text\n  [no](docs/no.md)\n    ```\n- ```text\n  [no](docs/no.md)\n\n[gone](docs/gone.md)\n' >> "$root/README.md"
+assert_validation 'a fence in a list ends at its mark or with its item' 1 './README.md docs/gone.md'
 new_fixture
 # shellcheck disable=SC2016 # the backticks are Markdown
 printf '\r\n```text\r\n[no](docs/no.md)\r\n```\r\n[gone](docs/gone.md)\r\n' >> "$root/README.md"

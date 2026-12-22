@@ -71,6 +71,7 @@ const to = await recipientOf(order);                                   // now, o
 if (await suppressions.blocks(to, receipt.class)) return { outcome: "suppressed" };
 const key = `${about}:${sha256(to).slice(0, 16)}`;                     // not sent yet, new address: a new mail
 const mail = await mailSends.getOrCreate(key, () => ({ to, ...render(receipt, order) }));   // unique (key)
+if (mail.sentAt) return { outcome: "sent" };                           // another worker finished since the first check
 await mailer.send(mail, { idempotencyKey: key });
 await mailSends.markSent(key);                                         // one update: set sent_at, drop the body
 ```

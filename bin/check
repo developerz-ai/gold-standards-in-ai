@@ -70,7 +70,7 @@ if [[ $root == "$repo_root" ]]; then
 fi
 # Any checkout of this repository, known by its files: a renamed heading must turn the gate red,
 # not switch the step off. A small fixture tree has neither file.
-if [[ $root == "$repo_root" || -e $root/bin/check || -e $root/llms.txt ]]; then
+if [[ $root == "$repo_root" || -e $root/bin/check-docs || -e $root/llms.txt ]]; then
     start llms-txt "$repo_root/bin/llms-txt" --check "$root"
 fi
 if [[ $run_tests -eq 1 ]]; then
