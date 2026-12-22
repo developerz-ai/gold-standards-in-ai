@@ -17,6 +17,9 @@ Patterns for building agents — the systems that *do the work* — with the AI 
 | [harness-techniques.md](harness-techniques.md) | 🧰 Harness techniques — tokens saved and weak models finishing, meter first, every clip leaves a door |
 | [evals.md](evals.md) | 📏 Evals — capability vs regression, pass@k vs pass^k, graders from code checks to LLM judge, run before merge |
 | [untrusted-input.md](untrusted-input.md) | 🧪 Everything an agent reads is data — lethal trifecta, reader/actor split, repo config as executable surface |
+| [done-judge.md](done-judge.md) | ⚖️ The done judge — a separate call grades tool results against the goal, gaps become the next turn, the judge itself is tested |
+| [long-runs.md](long-runs.md) | 🌙 Long runs — outages as pauses, state on disk, a warm cache, loops told apart from work, the checklist before you walk away |
+| [shell-tool.md](shell-tool.md) | 🐚 The shell tool — spawn it so it cannot ask, kill for silence, accept the calls models already make |
 | [media-generation.md](media-generation.md) | 🎬 Images, video, music, speech — OpenRouter or Kubeez, one provider layer, every job polled and cached |
 
 ## Building blocks

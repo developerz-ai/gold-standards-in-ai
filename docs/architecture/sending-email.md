@@ -83,7 +83,7 @@ Why the row and the relay → [transactional outbox](../system-design/outbox-and
 |---|---|
 | Key = template name + the thing it is about + a hash of the address. No time, no random | with `signup:42` alone, the welcome mail and the verify mail are one mail |
 | Same key → same address and same bytes, from the saved row. Mail that carries a live token is the exception: never saved, [a new key per try](customer-accounts.md#-mailed-tokens) | Resend answers `409` to a reused key with another body. It also forgets keys after 24 h: stop retrying before that, and delete bodies that were never sent |
-| Postmark, SES and SMTP document no idempotency key | a retry after a timeout can send twice. Fine for a digest; for a legal notice, [record, then act](../system-design/outbox-and-delivery.md#-steps-you-cannot-repeat--record-then-act) |
+| Postmark, SES and SMTP document no idempotency key | a retry after a timeout can send twice, and so can two runs when a lease lapses: the one-at-a-time limit holds only as long as the lease. Fine for a digest; for a legal notice, [record, then act](../system-design/outbox-and-delivery.md#-steps-you-cannot-repeat--record-then-act) |
 | Retry `429`, `5xx` and timeouts. Bad address, inactive recipient, bad credential → stop | the fifth try fails the same way |
 | Reminders re-read the state before sending | "your payment failed", mailed to someone who just paid |
 | Log template, job id and outcome, never the address; refuse CR and LF in every header field | logs are not a customer list; a newline adds headers |

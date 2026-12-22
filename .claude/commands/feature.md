@@ -37,7 +37,7 @@ Full doctrine — the one this repo documents: [`docs/ai-agents/hive-mind.md`](.
 
 ### Who runs which checks
 
-The gate is **`bin/check`** (`bin/check-docs` — map + relative-link validation — plus its regression fixtures in `bin/test`), which CI runs in the `check` job — the raw check-run name, not the UI's `check / check` label. Alongside it: prose review, the map staying true. It splits like any gate.
+The gate is **`bin/check`** (`bin/check-docs` — map + relative-link validation — `bin/check-public-tree`, `bin/llms-txt --check`, and the regression fixtures in `bin/test`), which CI runs in the `check` job — the raw check-run name, not the UI's `check / check` label. Alongside it: prose review, the map staying true. It splits like any gate.
 
 | | Agent (per doc it owns) | Coordinator (once, at the end) |
 |---|---|---|
@@ -49,7 +49,8 @@ The gate is **`bin/check`** (`bin/check-docs` — map + relative-link validation
 **An agent checks only its own files; repo-wide green is yours, once, at the end.** Never N agents sweeping all of `docs/**` — the reports overlap and each costs you a read. Do not re-implement the gate — one command, and it is the same one CI runs:
 
 ```bash
-bin/check          # the gate: bin/check-docs + bin/test
+bin/llms-txt       # after any change to the README map: rewrites llms.txt
+bin/check          # the gate: docs, public tree, llms.txt, fixtures
 ```
 
 `bin/check-docs` is the repo-wide sweep: every relative link resolves, every doc on the map in both READMEs. It prints one line per finding as `<file> <link>` and exits 1; empty output is the proof. It strips fenced blocks and inline code, so a printed link is a real one. A top-level doc is swept too — `docs/00-philosophy.md` is indexed in the root `README.md` and in `docs/README.md`; the section index of a top-level doc is `docs/README.md`. Run `bin/check-docs` while editing, `bin/check` before you commit — CI runs the same `bin/check` as the `check` job, and a red or missing result there does not qualify the merge.
@@ -111,7 +112,7 @@ Each hit is a merge blocker on its own.
 
     ```bash
     git fetch origin                          # did main move?
-    git add docs/<paths> README.md            # name the paths — never `git add -A`
+    git add docs/<paths> README.md llms.txt   # name the paths — never `git add -A`; llms.txt goes with the map
     git status --short                        # then READ it
     git commit && git push -u origin HEAD
     gh pr create                              # Summary + the doc-map rows changed

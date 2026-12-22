@@ -65,6 +65,8 @@ State the rule inside the command file that spawns the fan-out, not only in `CLA
 
 - New work in an area someone holds → `SendMessage` to **that** agent. It keeps its context, its reasoning, and its file lock.
 - A second agent on the same paths = **two writers and a lost fix**.
+- **Two or more workers go to the background.** In the foreground the coordinator waits for the slowest, and cannot hear the user meanwhile. Act on each report as it lands.
+- **Keep one slot free** for the surprise: a break to fix, a finding nobody owns.
 - A mid-run user report (a console trace, a transcript) is *confirmed in production* and outranks read-only findings — route it to the agent that already owns those files.
 
 ## 🌊 Work in waves
@@ -93,6 +95,20 @@ wave 1: explore  ─▶ reports ─▶ wave 2: fix ─▶ reports ─▶ wave 3:
 - **Read-only agents have their own limit.** They write nothing, so they do not count as writers, but each is a session no ledger sees. Brief them: one command at a time, bounded output, no build, test, typecheck or index run.
 - **Working-tree-diffing "changed"/"affected" commands are WRONG inside a hive.** They diff the tree against `origin/main` — and that tree holds *every* agent's uncommitted work. Each "scoped" run expands to nearly the whole repo, N of them run at once, and they contend on one test DB. As of 2026-07 this turned 2-minute checks into 30-minute ones on a real sweep. Use an explicit path-scoped command instead (`check <files>`, `test <file>`).
 - **Shared fixtures bite.** One test DB, one port, one build/`target/` dir, one browser profile: concurrent suites `TRUNCATE` under each other and surface as wandering failures naming tables the suite never writes — even a mid-run auth 401. Read any such failure with this in mind *before* believing it, including in your own final gate.
+- **The coordinator proves one agent's change against a clean tree, without a worktree.** A local clone, not `git archive`: that one leaves out `export-ignore` files, and a gate that lists files with git sees none.
+  ```bash
+  # once, from the repo root; the base stays pinned when HEAD moves
+  base="$(git rev-parse HEAD)" && dir="$(mktemp -d)" &&
+    git clone -q --shared . "$dir" && git -C "$dir" checkout -q --detach "$base"
+  # every run: back to the base (ignored build output stays), then the whole change, deletions included.
+  # `&&`, not `set -e`: a harness that runs your lines inside `… && …` switches `set -e` off
+  ( set -o pipefail
+    : "${base:?}" "${dir:?}" &&     # never drop this line: `git -C ""` is the checkout you stand in
+    git -C "$dir" reset -q --hard "$base" && git -C "$dir" clean -fdq &&
+    git diff --binary "$base" -- src/billing | git -C "$dir" apply --allow-empty &&
+    git ls-files -o --exclude-standard -z -- src/billing | tar c --null -T - | tar x -C "$dir" &&
+    git -C "$dir" add -A && cd "$dir" && bin/check )
+  ```
 - **Give each agent its own fixture — it is usually nearly free.** Postgres clones a migrated database via `CREATE DATABASE … TEMPLATE` in milliseconds; Redis-wire stores hand out numbered DBs. Put the per-agent `DATABASE_URL` / port / dir **in the brief**, rather than letting N agents share one and clear it under each other. Cheaper than debugging the wandering failure once.
 
 ## 💥 The failure modes, stated as rules
@@ -173,7 +189,7 @@ As of 2026-12, from one PR of ~430 files (+30k lines), ~10 agents in one checkou
 |---|---|
 | **A shared brief file the coordinator appends to between rounds** (`tmp/brief.md`: house constraints, then one line per lesson — "GCC 14: no `{:?}`", "no sleep in concurrency tests"); every brief and every `SendMessage` re-task points at it | a lesson lives in one agent's context, and the next round another agent reintroduces the same break |
 | **A build break in another agent's files goes to its owner**, through the coordinator; the agent that hit it reports the error line and keeps to its own set | two agents "fix" one break in a file one of them does not own: two writers, and the owner's next edit reverts it |
-| **Each agent builds in its own build dir** (`build/<agent>`) **through the machine-wide queue** ([`box-run`](multi-agent-ops.md#-memory-one-ledger-per-machine)) | ten compilers share one object dir and one link step, and a half-written object reads as a compiler bug |
+| **Each agent builds in its own build dir** (`build/<agent>`) **through the machine-wide queue** ([`box-run`](multi-agent-ops.md#-memory-one-ledger-per-machine)) | ten compilers share one object dir and one link step, and a half-written object reads as a compiler bug. One shared compiler cache behind all of them, sized for all: at 5 GiB it was cleaned 7,496 times and hit 63%. List and delete dirs unused for days; leftovers reached 15 GB |
 | **Review threads are split by the same globs as the file sets** → [one reply per thread](../writing-for-agents/reviewer-agents.md#-answering-the-reviewer-at-scale-one-reply-per-thread) | an agent answers a thread on a file it does not hold, or nobody does |
 | **Expect delayed starts; check in, don't re-spawn.** A queued agent can sit minutes before its first tool call; after a silence longer than its queue wait, `SendMessage` it for a status line | a second agent spawned on the same set: two writers on one file set |
 | **Agents run no git; the coordinator commits** once per round, after reading every report → [the 9-point brief](#-the-9-point-agent-brief) | a commit lands half of a round, and `git status` stops meaning "this round's work" |

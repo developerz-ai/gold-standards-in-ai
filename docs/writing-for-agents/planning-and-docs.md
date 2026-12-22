@@ -40,6 +40,8 @@ A good plan is ~30 lines, all signal:
 Attach a `verify:` to each step. Verifiable criteria let the agent loop to completion without you adjudicating "done" — see [behavioral-rules.md](behavioral-rules.md).
 
 ### ✅ Acceptance criteria that an agent can close
+**First item, always: what the work needs up to landing** — each key, service, account and tool, with the command whose output showed it is there. A name in `.env.example` proves nothing → [long runs](../ai-agents/long-runs.md#-before-you-walk-away).
+
 | Rule | Shape |
 |---|---|
 | **No adjective without a check** | "correctly", "fast", "secure", "robust", "intuitive" → replace with an observable: `p95 < 200ms on /rates`, `401 on expired token`. No check possible → label it `human review`. |

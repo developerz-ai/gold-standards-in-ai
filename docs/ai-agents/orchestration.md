@@ -52,7 +52,7 @@ The loop converges or spins on one thing: its exit condition. Write it before th
 | **"Done" ships with "must not"**: no test deleted/skipped/weakened, coverage not lower, no acceptance file touched | "All tests pass" alone is a license to delete tests |
 | **Prefer an external oracle over self-assertion** — diff vs a known-good sample, tie-out to upstream totals, a golden file | The agent's own asserts can be loosened; an outside number can't |
 | **The builder never edits the acceptance checks.** Planner writes them; Worker writes code | Grading against a moved goalpost always passes |
-| **A separate checker runs acceptance** — a different agent/process, deterministic tools (tests, diff, typecheck), not "looks right" | Grading your own homework inflates → [../writing-for-agents/reviewer-agents.md](../writing-for-agents/reviewer-agents.md) |
+| **A separate checker runs acceptance** — a different agent/process, deterministic tools (tests, diff, typecheck), not "looks right" → [the done judge](done-judge.md) | Grading your own homework inflates → [../writing-for-agents/reviewer-agents.md](../writing-for-agents/reviewer-agents.md) |
 | **Every question answered before launch** — ambiguities resolved in the plan | An unattended loop never stops to ask; it runs the wrong reading to the end |
 | **Stop only after N consecutive "done" signals** (e.g. 3 iterations in a row find nothing left) | One premature "done" ends a run with work left |
 | **A fixer refused one file declines that item only** and keeps fixing the rest | a "stop the round" instruction on one refusal stalls every other item in the round |
@@ -97,7 +97,17 @@ Abstract behind one interface so you swap providers per tier and cost target (Op
 aitm profile add zai --preset zai --api-key "$ZAI_KEY"
 aitm profile use zai           # run the fleet on a z.ai coding subscription
 ```
-Pin a model per tier — the **z.ai subscription** is a cost-effective default for the high-volume coding/worker tier, with a top Claude model reserved for planning/hard reasoning:
+**Work that fits one context goes to one strong model.** Splitting it is not automatically cheaper. One task, one try each, on one harness, 2026-12:
+
+| Staffing | Cost | Time |
+|---|---|---|
+| strong planner + cheap workers | $1.75 | 30 min |
+| one strong model alone | $1.02 | 3 min |
+| one cheap model alone | $0.76 | 16 min |
+
+A single run proves nothing in general; it does mean tiers are a claim you check on your own tasks, by cost per **finished** task → [evals](evals.md#-cost-per-successful-task). Price at the real token mix too: a long agent run is mostly cached reads, so a cheap input price with an expensive cache is not cheap.
+
+Tiers pay on volume: many similar slices in parallel. Then pin a model per tier — a **z.ai subscription** for the high-volume worker tier, a top Claude model for planning and hard reasoning:
 ```json
 { "models": { "smart": "<top-claude-for-planning>", "coding": "<zai-coding-model>", "fast": "<cheap-fast-model>" } }
 ```

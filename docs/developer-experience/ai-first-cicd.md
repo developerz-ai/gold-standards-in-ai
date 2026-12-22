@@ -87,7 +87,9 @@ jobs:
   detect:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs: { api: ${{ steps.f.outputs.api }}, router: ${{ steps.f.outputs.router }} }
+    outputs:
+      api: ${{ steps.f.outputs.api }}
+      router: ${{ steps.f.outputs.router }}
     steps:
       - uses: actions/checkout@v7
       - id: f

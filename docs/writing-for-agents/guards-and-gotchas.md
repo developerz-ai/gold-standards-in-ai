@@ -94,6 +94,7 @@ A scanner that read nothing reports "no violations" — the same answer a clean 
 
 | Rule | Mechanism |
 |---|---|
+| The tool is the one you think | without `node_modules`, `bunx <tool>` can fetch an unrelated package of the same name that exits `0`. Run `node_modules/.bin/<tool>`; missing → exit `75` |
 | Empty corpus is a finding | `X_<RULE>_UNSCANNED` when the file set or the enumerated keys is empty — exit nonzero, fix names the glob to check |
 | The guard's test runs on the real repo too, **non-vacuously** | assert a minimum: files scanned > N, a known-good site was seen — not only synthetic fixtures |
 | Match on **shape**, never on a name | the copy that does damage won't be called `backoffDelay`. A second backoff curve = `**` + a `Math.min` clamp nearby + a random multiplier; any one alone is ordinary arithmetic. The first draft keyed on the roll's name and missed a copy whose parameter was `r` |
@@ -101,6 +102,14 @@ A scanner that read nothing reports "no violations" — the same answer a clean 
 | The catalog is generated | `docs/guards.md` built from each guard's header (command, what it refuses, codes); `scripts/guards-doc.ts --check` fails on drift. Hand-kept rows in `CLAUDE.md` restating headers went stale on their own |
 
 The bug-sweep lens for the same failure → [../workflow/bug-sweep.md](../workflow/bug-sweep.md).
+
+## ⏪ A PR must not undo what `main` just gained
+
+An agent that copies a file from an old checkout reverts merged work, and every test can still pass. The check: diff the merge result against `main`, blame each removed line, and fail when its commit is **newer than the branch's fork point**. Fork point = the parent of the branch's first own commit on its first-parent chain, not `git merge-base`: merging `main` in moves the merge base, and a stale copy made after that passes. Override with a reason in the PR body: `revert-ok: <why>`.
+
+## 📜 Prompts name real tools
+
+A prompt is code with no compiler. Parse every `tool {param}`, `/command` and skill name in prompts and skills, and fail on one that does not exist. One such test found four broken promises; one of them made the model write sleep loops that a guard then refused.
 
 ## 🔇 Silent-failure guards — errors must surface
 

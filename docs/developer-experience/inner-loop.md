@@ -90,6 +90,14 @@ The agent runs one test file more often than any other command. If that path is 
 - **Isolate per worker** (`TEST_DB_WORKERS`, numbered cache DBs) or parallel suites truncate under each other and surface as failures naming tables the suite never wrote → [../architecture/testing.md](../architecture/testing.md).
 - **Frontend needs its own conditions flag?** Put it in the workspace script, not in the agent's head — a raw runner invocation showing ~90 phantom failures burns a whole turn.
 
+## 🤫 Quiet when nobody is watching
+
+No TTY → print failures only (do not key on `CI`: agent harnesses [set it](../ai-agents/shell-tool.md#-spawn-it-so-it-cannot-ask); full output is a flag), one line per stage, full output just for the stage that failed. A green run of one suite was ~13,000 lines, and an agent pays for each of them. A long run still says it is alive: one line per finished step, a heartbeat every 60 s.
+
+## 🔬 Prove a refactor changed nothing
+
+For anything deterministic — a generator, a compiler, a renderer: hash every output before, compare after, exit `1` naming each one that moved. Minutes of careful reading become one command.
+
 ## Fail one, fix one
 
 Run the tiers **in order, stop at the first failure, fix, re-run only that command.** Chaining everything with `&&` and re-running the chain wastes the fast tiers on a known-failing state.

@@ -127,11 +127,15 @@ Each is a number before and after on one of our repos (As of 2026-09). Measure y
 
 ```yaml
 - uses: actions/cache/restore@<sha>   # every run
-  with: { path: ~/.bun/install/cache, key: bun-${{ hashFiles('bun.lock') }} }
+  with:
+    path: ~/.bun/install/cache
+    key: bun-${{ hashFiles('bun.lock') }}
 - run: bun install --frozen-lockfile
 - uses: actions/cache/save@<sha>      # the default branch only
   if: github.ref == 'refs/heads/main'
-  with: { path: ~/.bun/install/cache, key: bun-${{ hashFiles('bun.lock') }} }
+  with:
+    path: ~/.bun/install/cache
+    key: bun-${{ hashFiles('bun.lock') }}
 ```
 
 ## Detect changes — only do the work that's needed

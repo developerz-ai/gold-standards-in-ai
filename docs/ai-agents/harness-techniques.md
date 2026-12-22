@@ -39,7 +39,11 @@ Three per-model numbers decide most rows below. Without them the choice is taste
 | 17 | **Tool design for agents**: totals not raw payloads, a `concise`/`detailed` response format, errors that carry a corrected example, schema-validated input with a corrective retry | **an error that shows the fix is what a weak model needs** → [tools-and-mcp.md](tools-and-mcp.md) | [docs] vendor guidance on writing tools for agents |
 | 18 | **External state re-pinned after compaction**: plan, todo, progress file re-inserted after every summary | **small-window models lean on files, not history** | [docs] vendor guidance on long-running harnesses |
 | 19 | **Per-tier prompt variants**: same rules, fewer negations, explicit ordering, examples for every demanded format | the variant is chosen by measured capability class → [../writing-for-agents/prompts-for-weak-models.md](../writing-for-agents/prompts-for-weak-models.md) | [practice] |
-| 20 | **Route by difficulty**: cheap models for search, summarise, classify; strong for plan and judge | a quality decision proven per tier on evals — never route by price alone | [docs] per-subagent model selection |
+| 20 | **A `batch` tool** for models that send one call per reply: `batch {calls: [{tool, args}]}`, at most 10, opened into ordinary calls so every guard and log still applies; a failed edit skips the calls after it | **one weaker model went from 2.3 to 3.3 calls per round trip, −38% cost per call**; another never used it. It costs ~95 tokens per request: keep it per model | [measured] 2026-12, 3–7 tries per arm |
+| 21 | **Multi-file edit with a dry run**: `edit {paths: <glob>, edits: [...], dry_run: true}` counts first, the real call changes every file or none | a 200-file rename is two calls, not 200. Trap: `.` crossing newlines deletes up to the last match | [practice] |
+| 22 | **A fake provider as strict as the real one**, behind every mock: a request the vendor would refuse gets the vendor's real 400 | requests that current models reject had passed a green gate, because the fake accepted them | [practice] |
+| 23 | **A byte ceiling on each replay**: 1.2× what the recorded run sent | context growth fails a test at zero tokens | [practice] |
+| 24 | **Route by difficulty**: cheap models for search, summarise, classify; strong for plan and judge | a quality decision proven per tier on evals — never route by price alone | [docs] per-subagent model selection |
 
 ## Every clip leaves a door
 

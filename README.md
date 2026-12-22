@@ -39,6 +39,7 @@ No shell? Give it one URL: `https://raw.githubusercontent.com/developerz-ai/gold
 | Get fast feedback loops (DX) | [docs/developer-experience/](docs/developer-experience/README.md) · [inner loop](docs/developer-experience/inner-loop.md) |
 | Set up CI/CD for agents | [ai-first-cicd.md](docs/developer-experience/ai-first-cicd.md) · [dependency updates](docs/developer-experience/dependency-updates.md) |
 | Cut the CI and agent-token bill | [cheap CI](docs/developer-experience/cheap-cicd.md) · [maintainer token spend](docs/ai-agents/maintainer-token-spend.md) |
+| Leave an agent running overnight | [long runs](docs/ai-agents/long-runs.md) · [the done judge](docs/ai-agents/done-judge.md) · [the shell tool](docs/ai-agents/shell-tool.md) |
 | Build a CLI, a gem or a native binary | [CLI design](docs/architecture/cli-design.md) · [Ruby gems](docs/stack/ruby-gems.md) · [C++23](docs/stack/cpp23.md) |
 | Build AI agents | [docs/ai-agents/](docs/ai-agents/README.md) · [freedom & access](docs/ai-agents/agent-work-limits.md) |
 | Ship an MCP server others' agents can actually use | [mcp-docs-for-agents.md](docs/ai-agents/mcp-docs-for-agents.md) · [write safety + directory-ready](docs/ai-agents/mcp-write-safety.md) |
@@ -150,6 +151,9 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [harness-techniques.md](docs/ai-agents/harness-techniques.md) — 🧰 **harness techniques** — tokens saved on a strong model, a weak model still finishing; meter first, every clip leaves a door
 - [evals.md](docs/ai-agents/evals.md) — 📏 evals — capability vs regression, **pass@k vs pass^k**, graders, run before merge
 - [untrusted-input.md](docs/ai-agents/untrusted-input.md) — 🧪 **everything an agent reads is data** — lethal trifecta, reader/actor split, repo config as executable surface
+- [done-judge.md](docs/ai-agents/done-judge.md) — ⚖️ **the done judge** — a run ends on tool results, not on a claim; gaps become the next turn; test the judge with false claims
+- [long-runs.md](docs/ai-agents/long-runs.md) — 🌙 **survive the night** — an outage is a pause, resume from the last complete step, keep the cache warm
+- [shell-tool.md](docs/ai-agents/shell-tool.md) — 🐚 **commands that cannot hang an agent** — no stdin, no pager, kill for silence and never for time
 - [media-generation.md](docs/ai-agents/media-generation.md) — 🎬 images, video, audio & speech via OpenRouter
 
 ### 6. ☸️ Infrastructure
