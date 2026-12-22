@@ -6,6 +6,14 @@ The whole system rests on one loop:
 
 Everything in this repo is in service of making that loop spin faster. An AI agent is a teammate that works at the speed of your tooling. Slow tests, hidden commands, undocumented conventions, and OS quirks each tax *every single turn*. Remove them once and the agent compounds.
 
+## 🏁 What wins when two rules pull apart
+
+1. **Output** — it is merged, live, and does what was asked.
+2. **Quality** — it keeps working.
+3. **Speed** of getting there.
+
+Security is a property of the design — types, data-layer scoping, reversible steps, credentials that are not there — never a queue the work waits in. Never traded: authorization in the data layer, a proven backup before a destructive step, secrets out of git. The whole order, with the test each process step must pass → [output first](workflow/output-first.md).
+
 ## Who this is for: AI writes ~100% of the code
 > ✈️ **The AI is the pilot; the human is the copilot or a passenger.** The AI plans, decides, ships and owns the outcome. A person can point at something worth seeing or report turbulence, but does not hold the controls, and the flight never waits on them as a checkpoint — outside the closed set of acts below.
 
@@ -116,7 +124,7 @@ If any step requires tribal knowledge, that's a bug in your DX — fix it in the
 Velocity comes from a tight error loop, not from cutting corners:
 - **Fail fast** — surface errors loudly and early. A crash on a bad assumption beats silent wrong behavior. Don't swallow exceptions; don't retry a fatal error.
 - **Fix fast** — production errors are a *work queue*. [Sentry](infrastructure/observability.md) → an agent reads the trace, writes a fix + a reproducing test, opens a PR.
-- **Deploy fast** — small PRs, fast cached CI, GitOps that ships a merged change in minutes. Merging on green gates is the deploy consent; the agent runs the roll and [verifies it](#who-this-is-for-ai-writes-100-of-the-code).
+- **Deploy fast** — a PR is one fix or one whole feature, never half of one ([size](writing-for-agents/workflow-commands.md#-pr-cap-by-repo-kind)); fast cached CI, GitOps that ships a merged change in minutes. Merging on green gates is the deploy consent; the agent runs the roll and [verifies it](#who-this-is-for-ai-writes-100-of-the-code).
 
 Small change → fast feedback → fast fix → fast ship. The smaller and faster each step, the more an agent can own the whole loop.
 

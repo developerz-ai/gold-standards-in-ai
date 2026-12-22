@@ -11,7 +11,7 @@ Plan before coding, and write docs the way an agent reads them. This is what sep
 → explores the codebase (grep, glob, read)
 → identifies existing patterns to follow
 → maps dependencies + affected files
-→ writes .plans/stripe-payments/plan.md
+→ writes docs/plans/<date>/stripe-payments/plan.md   (one file; several only when several agents build it)
 ```
 
 A good plan is ~30 lines, all signal:

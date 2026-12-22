@@ -50,7 +50,7 @@ MCP (Model Context Protocol) gives the agent native tools for outside systems.
 | **Custom** | anything you build — DB gateway, knowledge base, CI |
 
 ```bash
-claude mcp add playwright -- npx -y @playwright/mcp@0.0.83   # pinned (latest as of 2026-10) — see mcp-json.md
+claude mcp add playwright -- npx -y @playwright/mcp@0.0.86   # pinned (newest release ≥ 14 days old, as of 2026-12) — see mcp-json.md
 ```
 
 Tool descriptions and tool output are untrusted input like any web page → [../ai-agents/untrusted-input.md](../ai-agents/untrusted-input.md). Which servers earn a committed slot: [mcp-json.md](mcp-json.md#what-earns-a-slot); pin versions: [mcp-json.md](mcp-json.md#rules).

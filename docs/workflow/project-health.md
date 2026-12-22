@@ -111,7 +111,7 @@ One page per way the repo's **own** maintenance loop breaks — CI, release, reg
 
 | Page | Noticed by | The rule it opens with |
 |---|---|---|
-| `main-red.md` | row `main-green` | revert first when the revert is clean; fix forward otherwise; never rerun to green |
+| `main-red.md` | row `main-green` | [fix forward](data-risk-ladder.md#-fix-forward-never-revert); a clean revert only when `main` blocks others and no fix is in hand; never rerun to green |
 | `release-commit-red.md` | a version stamped on `main`, no tag | a red release commit is never forced out: fix it, the next patch carries it |
 | `registry-lags.md` | registry audit not `ok` | wait on the audit, never publish by hand — the registry lists a version minutes before it serves it |
 | `tag-squatted.md` | a `v*` tag lightweight, or off its release commit | never moved or deleted by the loop: the version is burned, the next patch is the release |

@@ -24,7 +24,7 @@ description: Use when deploying, shipping, or releasing the app — test, build,
 3. `scripts/ci/trigger-build production`
 4. `scripts/ci/build-log` · tail until done
 5. `scripts/hosting/app-status production` · verify healthy
-6. Fail → `scripts/hosting/rollback production`
+6. Fail → `scripts/hosting/rollback production` (it refuses across a destructive migration) · then the fix PR
 ```
 
 Structure for bigger skills:

@@ -200,7 +200,7 @@ Prefer CSS whenever it can do the job. Use a JS media signal only when *behavior
 ```
 - Set `viewport-fit=cover` together with the `env()` padding every time. Setting only one of them clips content behind the notch or the home indicator.
 - NEVER set `maximum-scale=1` or `user-scalable=no`. Blocking pinch zoom is an accessibility failure. On iOS, keep inputs at a 16px font size or larger to avoid focus auto-zoom.
-- When the on-screen keyboard is open, sticky footers and bottom sheets must not end up behind it. Test every form on real iOS and Android. `interactive-widget=resizes-content` in the viewport meta helps on Chromium (As of 2026-09, not honored everywhere).
+- When the on-screen keyboard is open, sticky footers and bottom sheets must not end up behind it. Test every form on real iOS and Android. `interactive-widget=resizes-content` in the viewport meta works on Chrome for Android 108+, Firefox for Android 133+ and Safari 27.3+ (As of 2026-12; older iOS ignores it).
 
 ## 🧭 Mobile navigation
 | Pattern | Use when |

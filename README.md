@@ -15,7 +15,7 @@ Think of it as **the judgment of a senior engineer with 30 years of experience w
 
 | If you want to… | Read |
 |---|---|
-| Understand the whole philosophy | [docs/00-philosophy.md](docs/00-philosophy.md) |
+| Understand the whole philosophy | [docs/00-philosophy.md](docs/00-philosophy.md) · [output first](docs/workflow/output-first.md) |
 | Make a repo great for AI agents | [docs/writing-for-agents/](docs/writing-for-agents/README.md) |
 | Design a big distributed system — queues, caches, failover, scale | [docs/system-design/](docs/system-design/README.md) · [scale ladder](docs/system-design/scale-ladder.md) · [algorithms](docs/system-design/algorithms-and-data-structures.md) · [toolbox](docs/system-design/toolbox.md) |
 | Pick the stack & structure | [docs/architecture/](docs/architecture/README.md) · [docs/stack/](docs/stack/README.md) |
@@ -167,9 +167,10 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [bug-sweep.md](docs/workflow/bug-sweep.md) — 🧹 **bug sweeps on a cadence** — find the defects yourself, ship them big, prove each in prod
 - [dz-contract.md](docs/workflow/dz-contract.md) — 🤖 **the `.dz/` contract** — the maintainer bot's policy file, briefs and their caps, pinned in CI
 - [github-issues-milestones.md](docs/workflow/github-issues-milestones.md) — 🎫 issues & milestones at agent speed
+- [output-first.md](docs/workflow/output-first.md) — 🏁 **output, then quality, then speed** — the test each process step must pass, security by design instead of ceremony, how doers work
 - [shipping-doctrine.md](docs/workflow/shipping-doctrine.md) — 🚢 no legacy, no shims, **no feature flags**, no prod A/B — one path, replaced completely
 - [opportunistic-improvement.md](docs/workflow/opportunistic-improvement.md) — 🎯 **take the opportunity** — fold in what rides a cost already paid; never schema, id schemes, renames or money code; never add risk to a cutover
-- [data-risk-ladder.md](docs/workflow/data-risk-ladder.md) — 🪜 **the data-risk ladder** — stop writers, prove zero writes, back up, verify by restore, switch; fix forward, never revert
+- [data-risk-ladder.md](docs/workflow/data-risk-ladder.md) — 🪜 **the data-risk ladder** — stop writers, prove zero writes, back up, verify by restore, switch; restore service first, then fix forward
 - [decision-records.md](docs/workflow/decision-records.md) — 🧭 one record per one-way door — rejected options written down so agents stop re-proposing them
 - [changelog.md](docs/workflow/changelog.md) — 📜 **a changelog is an index once it grows** — one file per release, per-PR fragments, `bin/bump` validates before it writes
 - [release-stability.md](docs/workflow/release-stability.md) — 📦 **semver as a promise a script keeps** — for code others install: one major per 90 days, deprecate first, OIDC publishing

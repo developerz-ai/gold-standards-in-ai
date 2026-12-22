@@ -32,7 +32,7 @@ apps/api/src/
   },
   "dependencies": {
     "@product/db": "workspace:*",
-    "hono": "^4.6", "drizzle-orm": "^0.45", "bullmq": "^5", "ioredis": "^5", "zod": "^4"
+    "hono": "^4.6", "drizzle-orm": "^0.45", "bullmq": "^6", "ioredis": "^5", "zod": "^4"
   }
 }
 ```

@@ -64,8 +64,9 @@ Drop into `CLAUDE.md`, a skill, or a subagent's system prompt. **[ours]**, adapt
 - Before starting: count the deliverables (files, functions, sections, cases). State the count.
 - Before finishing: re-read the request, recount, add anything missing.
 - Genuinely out of scope or blocked? Say so explicitly, name the missing piece, finish everything else.
-- Long output: never compress the tail to fit. Stop at a clean boundary (end of function/file/section)
-  and write: `[PAUSED — X of Y complete. Next: <name>]`. On "continue": resume exactly there, no recap.
+- Long output: never compress the tail to fit. With file tools, write the next file and go on.
+  Only in a single-reply chat: stop at a clean boundary (end of function/file/section) and write
+  `[PAUSED — X of Y complete. Next: <name>]`. On "continue": resume exactly there, no recap.
 ```
 
 Rules that make the block work:
@@ -117,11 +118,11 @@ Prompts lower the rate. Architecture removes the incentive: if no single call ha
 | Knob | Rule | Tag |
 |---|---|---|
 | **Max output tokens** | Never lowball. Hitting the cap cuts mid-thought. Claude API as of 2026-09: current models allow up to 128K; default ~16K non-streaming, ~64K streaming; large values require streaming to avoid HTTP timeouts. | [ours, API docs 2026-09] |
-| **Effort / reasoning depth** | Per task and per model tier, not one run-wide level → [system-prompts](system-prompts.md#-reasoning-effort--per-task-per-model-tier). Raise it on the completeness-sensitive step (a large codemod, a judge), measured by an A/B. Claude (`output_config.effort`: `low`…`max`): `claude-opus-5-5` defaults to `medium`. | [ours, API docs 2026-09] |
+| **Effort / reasoning depth** | Per task and per model tier, not one run-wide level → [system-prompts](system-prompts.md#-reasoning-effort--per-task-per-model-tier). Raise it on the completeness-sensitive step (a large codemod, a judge), measured by an A/B. Claude (`output_config.effort`: `low`…`max`): `claude-opus-5-6` defaults to `medium`, `claude-fable-5-2` to `high`. | [ours, API docs 2026-12] |
 | **Task budget** (where supported) | An *advisory* token budget the model can see lets it pace and finish gracefully instead of being cut by an invisible cap. Size from observed healthy max × margin. | [ours] → [context-budget](../ai-agents/context-budget.md#-tune-by-measurement--this-part-is-not-deterministic) |
-| **Temperature / top-p** | Upstream advice: low temperature + low top-p for code. On current Claude models (Opus 4.7+, Opus 5.x, Fable 5.x) sampling params are **removed** (400). Don't rely on them. | [upstream] / [ours, 2026-09] |
+| **Temperature / top-p** | Upstream advice: low temperature + low top-p for code. On the Claude API `temperature`, `top_p` and `top_k` return a 400: always on API version `2026-10-21`, and on earlier versions for any non-default value on Claude 4.7 and later. Don't rely on them. | [upstream] / [ours, 2026-12] |
 | **Surface** | Consumer chat UIs truncate history; APIs and CLI agents don't. Real work runs on API/CLI. | [upstream] |
-| **Model** | Prefer the latest model (e.g. `claude-opus-5-5`); older-model laziness numbers don't transfer. | [ours] |
+| **Model** | Prefer the latest model (e.g. `claude-opus-5-6`); older-model laziness numbers don't transfer. | [ours] |
 
 **Read the terminator before touching a knob.** Log `stop_reason`/`finish_reason` + output token count per call. `max_tokens` → raise the cap or chunk. `end_turn` with placeholders → it's behavior: prompt + gate. [ours] → [agent-work-limits](../ai-agents/agent-work-limits.md#diagnose-the-terminator-before-you-touch-a-ceiling)
 
@@ -153,7 +154,7 @@ Guard rules (from [guards-and-gotchas](guards-and-gotchas.md#custom-lint-guards-
 - **Also check for stubs:** new function bodies that are only `pass`, `throw new Error("TODO")`, `unimplemented!()`, `return null // TODO` — add per-language patterns as they bite.
 
 ### 2. In the agent's own loop — `bin/check`
-Put the same script in `bin/check`, and in `CLAUDE.md`: "run `bin/check` before every commit". The agent sees the hit in its own loop; CI catches the run where it didn't. No harness hooks → [permissions](permissions.md).
+Put the same script in `bin/check`, and in `CLAUDE.md`: "run `bin/check` before every push". The agent sees the hit in its own loop; CI catches the run where it didn't. No harness hooks → [permissions](permissions.md).
 
 ### 3. Completeness check — the count gate
 Placeholders are greppable; *missing* items aren't. For multi-part work:

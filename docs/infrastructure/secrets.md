@@ -27,7 +27,7 @@ REDIS_URL=
 OPENROUTER_API_KEY=
 R2_ACCESS_KEY=
 ```
-The agent never sees real secrets — it runs scripts that load them. New box: copy `.env.example` → `.env`, fill in.
+**An agent with a shell can read every file on its box, so production secrets are not on it.** `.env` holds dev-only values: test keys, a local database. Production values live in the cluster or CI. New box: copy `.env.example` → `.env`, fill in.
 
 ## Sealed-secrets (in-cluster)
 A `SealedSecret` is encrypted to a `(namespace, name)` and only the in-cluster controller can decrypt it — so it's safe to commit to git.
@@ -59,7 +59,7 @@ A `warden-mcp` broker lets an agent fetch a needed secret at call time without i
 | DB / internal APIs | SSO identity through the [audited gateway](sso-zitadel.md) | a shared connection string |
 | Cloud / registry | a dedicated service account, least privilege per job | the org admin key |
 
-- **Short-lived, minted per job.** Mint at session start, let it expire. Nothing long-lived in the agent's env or memory.
+- **Short-lived, minted on demand.** A git credential helper (and a `gh` wrapper) mints a fresh token per call. One minted at session start dies an hour in, and a long run cannot push its finished work.
 - **Repo-scoped beats org-wide.** A token for the repo it's working on; mint another for the next repo.
 - **Audit by identity.** Commits, comments, queries all carry the bot's name → you can grep what it did.
 - A missing grant is a setup bug: add it to the bot's role, don't hand over your own credentials. → [../ai-agents/agent-work-limits.md](../ai-agents/agent-work-limits.md)

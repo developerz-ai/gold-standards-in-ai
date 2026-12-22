@@ -59,7 +59,7 @@ The loop converges or spins on one thing: its exit condition. Write it before th
 | **A finding whose only fix is in a path the bot may not touch ends early**, filed as its own task for whoever owns that path | the bot loops on an unreachable fix until a timeout kills the run |
 | **Non-progress kills it, not a retry count** — same failure fingerprint, no new state, identical calls → stop and report ([stall rule](agent-work-limits.md#the-one-bound-that-stays-lack-of-progress)) | A cap kills honest slow work and lets fast spinning through |
 
-The human step is **PR review** — the loop opens PRs, it does not sign off its own work. Kill the **whole process group**, never just the parent; a missed heartbeat = stall.
+**The loop never signs off its own work**: a separate reviewer and CI do, and a green verdict merges. Kill the **whole process group**, never just the parent; a missed heartbeat = stall.
 
 ## 🛡️ The model proposes; the harness asserts
 
@@ -113,4 +113,4 @@ Pin a model per tier — the **z.ai subscription** is a cost-effective default f
 - **Track `totalUsage` per phase**, attach a cost table to the PR body.
 - **Retry transient, fail fast on credits-exhausted** ([agent-sdk](agent-sdk.md#streaming-retries-cost-control)).
 - **Read the repo's `CLAUDE.md`/`AGENTS.md`** and feed it to every sub-agent as a system-prompt prefix — the agent inherits your conventions for free.
-- **Deployments stay supervised** (the "Ana" pattern) — see [../00-philosophy.md](../00-philosophy.md) and [../infrastructure/README.md](../infrastructure/README.md).
+- **A deploy is supervised by a probe, not a person** → [merge → deploy](../developer-experience/ai-first-cicd.md#6-merge--deploy-without-a-human-bottleneck).

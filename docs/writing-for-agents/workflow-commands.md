@@ -91,15 +91,15 @@ last_updated: 2026-07-21
 1. **Understand** — restate the goal in one line; fetch cited URLs, extract the mechanism, translate onto this stack.
 2. **Distrust the paperwork** — see below. Do this *before* planning work off any plan or doc.
 3. **Explore in parallel** — read-only agents map every affected surface → a ranked worklist in PR-sized batches. ([hive rules](../ai-agents/hive-mind.md))
-4. **Track** — one sub-issue per slice; `Fixes #NNN` auto-closes on merge.
+4. **Track** — one sub-issue per slice; `Fixes #NNN` auto-closes on merge. One session, one team → [`status.yml` alone](../workflow/github-issues-milestones.md#map-a-planx-plan--github).
 5. **Build primitive-first** — land one reusable primitive with its first real caller, then adopt everywhere. No abstractions before consumers.
 6. **Verify** — typecheck + lint + test as the green gate; user-facing changes driven in a real browser.
-   Then a **fresh-context cleanup pass** over the diff: delete tests of framework behaviour, checks for impossible cases, debug prints; re-run the gate → [behavioral-rules.md](behavioral-rules.md).
+   Then **one fresh-context reviewer** over the diff for all three at once: bugs, missing items, slop (tests of framework behaviour, checks for impossible cases, debug prints). Fix, re-run the gate → [behavioral-rules.md](behavioral-rules.md). A second round only after a blocking finding: correctness, security, or a missing deliverable.
 7. **PR + merge sequentially** — never in parallel; each merge rebases `main` under the others.
 8. **Deploy + watch** — confirm the roll landed with a live probe, not a bundle grep.
-9. **Close** — verify auto-closes fired; close the parent by hand. Re-check the original symptom in prod.
+9. **Close** — verify auto-closes fired and close the parent by hand, or set `status.yml` to `complete`. Re-check the original symptom in prod.
 
-**Read autonomy from the prompt.** "Just ship it" → run start-to-finish, decide everything, surface decisions in the PR body. Tentative ask → clarify the genuinely ambiguous, stop before merge. Always stop for a real blocker: irreversible prod action, data-integrity or auth risk, policy violation.
+**Read autonomy from the prompt.** "Just ship it" → run start-to-finish, decide everything, surface decisions in the PR body. Tentative ask → clarify the genuinely ambiguous, stop before merge. Risk changes the proof, not who decides: auth work → a cross-tenant test and [two reviewers](reviewer-agents.md#high-stakes-two-independent-reviewers); data → the [ladder](../workflow/data-risk-ladder.md). Stop only for [the acts that stay human](../00-philosophy.md#who-this-is-for-ai-writes-100-of-the-code).
 
 ## 🔗 The seam — one continuous line
 
@@ -128,7 +128,7 @@ Both rows, the same mechanism:
 - One red CI job blocks everything: a 279-file PR failing two specs holds ~90 fixes hostage; four 70-file PRs would have landed three of them.
 - Bisecting a later production issue lands on one enormous commit instead of a slice.
 
-Exceeding the cap? Split it, and say why. The one exception: a plan whose owner chose big PRs, with a fresh-context review per seat in place of the skipped bot review ([why](#findings-strategy-execution--three-things-three-places)). A repo states its own row in its `CLAUDE.md`, linking here.
+**The cap is for planning.** A plan past it gets split. Work already built past it [ships](#pr-mode-is-read-from-the-prompt--the-merge-queue-is-not). The planned exception: a plan whose owner chose big PRs, with a fresh-context review per seat in place of the skipped bot review ([why](#findings-strategy-execution--three-things-three-places)). A repo states its own row in its `CLAUDE.md`, linking here.
 
 **Two PRs in flight only when independent:** neither branch contains the other's commits, and at most one touches the migrations directory. The second merges only on a head that contains `main`'s tip, with CI green **on that head** — that check is what stops one bad merge turning the other PR red unseen. A third waits. Two branches at once need two trees → [worktrees: when](../ai-agents/hive-mind.md#-worktrees-when).
 
@@ -169,4 +169,4 @@ Default: agents share one checkout and the file set is the lock. When a worktree
 ## Keep them adapted, keep them short
 Command budget from [compressed-config.md](compressed-config.md) is <30 lines; these two are the justified exception, but the pressure stands — link to skills and docs instead of inlining them. A `/feature` that restates the deploy runbook rots the day the runbook changes.
 
-Both files are per-repo. **The flow generalizes; stack names, commands, and directory layout do not.** Copying another project's `/feature` verbatim hands the agent confidently wrong build commands — adapt it or skip it. As of 2026-07 the pair ships in every active developerz-ai repo, each carrying its own real commands.
+Both files are per-repo. **The flow generalizes; stack names, commands, and directory layout do not.** Copying another project's `/feature` verbatim hands the agent confidently wrong build commands — adapt it or skip it. As of 2026-12 the pair ships in most active developerz-ai repos, each carrying its own real commands.

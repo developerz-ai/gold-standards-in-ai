@@ -7,7 +7,7 @@ Every project exposes the same handful of commands. The agent (and any human) le
 |---|---|---|
 | `bin/setup` | prerequisites → `bun install` → `.env` → boot Docker services → migrate | once, after clone |
 | `bin/dev` | bring up the full local stack with hot reload | every session |
-| `bin/check` | lint + typecheck + unit tests (the CI gate, locally) | before commit |
+| `bin/check` | lint + typecheck + unit and integration tests (the CI gate, locally) | before push; [scoped checks](inner-loop.md) before that |
 
 Plus: `bin/fmt` (auto-format), `bun run db:migrate`, `bun run db:seed`, `bun run test:integration`.
 
@@ -96,9 +96,10 @@ set -euo pipefail; cd "$(dirname "$0")/.."
 bun run lint
 bun run typecheck
 bun run test
+bun run test:integration    # brings up the test stack itself → ../architecture/testing.md
 bun scripts/i18n-check.ts   # catalog parity → ../frontend-craft/i18n.md
 ```
-Wire the same commands into [CI](linting-ci.md) so local and CI agree; `CLAUDE.md` says "run `bin/check` before every commit" → [permissions](../writing-for-agents/permissions.md).
+Wire the same commands into [CI](linting-ci.md) so local and CI agree; `CLAUDE.md` says "run `bin/check` before every push" → [permissions](../writing-for-agents/permissions.md).
 
 ## Alternative runner: justfile
 For smaller repos a `justfile` works well:

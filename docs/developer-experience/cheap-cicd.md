@@ -129,7 +129,7 @@ This assumes every `main` commit builds an image. Where builds are skipped by in
 
 | Truncation | Limit (As of 2026-11) |
 |---|---|
-| GitHub's own `paths` filters | read the first 300 changed files of a diff |
+| GitHub's own `paths` filters | match only the first 3,000 changed files of a diff |
 | The REST "list pull request files" endpoint | returns at most 3,000 files |
 
 Diff with git, and make every failure mean **run everything**:

@@ -85,11 +85,15 @@ Path-filter the pipeline and reuse the **same** affected-detection logic as the 
 ```yaml
 jobs:
   detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs: { api: ${{ steps.f.outputs.api }}, router: ${{ steps.f.outputs.router }} }
     steps:
+      - uses: actions/checkout@v7
       - id: f
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
+          token: ''        # diff with git: the REST file list stops at 3,000 files and reports success
           filters: |
             api:    ['apps/api/**', 'packages/**']
             router: ['apps/router/**']

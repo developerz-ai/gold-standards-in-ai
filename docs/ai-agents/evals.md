@@ -2,16 +2,17 @@
 
 **Unit tests check your code. Evals check what the model does with your prompts, tools and skills.** Any change to those is a behavior change with no type error and no red test — only an eval sees it.
 
-> Run evals **before merge** on any prompt/tool/skill/model change. Never in the default CI gate — they call live models, cost money, and are stochastic → [ai-first-cicd](../developer-experience/ai-first-cicd.md#evals-are-a-pre-merge-gate-never-a-blocking-ci-job).
+> Run evals **before merge** on any prompt, tool, skill or model change **in what your product ships**. Never in the default CI gate — they call live models, cost money, and are stochastic → [ai-first-cicd](../developer-experience/ai-first-cicd.md#evals-are-a-pre-merge-gate-never-a-blocking-ci-job).
 
 ## 🚦 When an eval is required
 
 | Change | Suite |
 |---|---|
-| System prompt / `CLAUDE.md` block / skill body or description | routing + affected tasks |
+| System prompt, skill body or description **your product ships** | routing + affected tasks |
+| This repo's own `CLAUDE.md` or a dev skill | none: watch the next few sessions, fix the line that misled one |
 | Tool added, renamed, collapsed, description edited | routing |
 | Context-budget move (lazy surface, catalog trim) | routing — no worse than baseline → [context-budget](context-budget.md#-tune-by-measurement--this-part-is-not-deterministic) |
-| Model ID bump (e.g. → `claude-sonnet-5-5`) | everything, per model |
+| Model ID bump (e.g. → `claude-sonnet-5-6`) | everything, per model |
 | New agent capability | a new capability eval, written first |
 | Pure code change behind a stable tool contract | none — unit tests cover it |
 
@@ -49,7 +50,7 @@ Small k is a regression signal, not a reliability estimate. Say so in the PR.
 |---|---|---|
 | 1 | **Code** — the tool-call trace, exit codes, `bun test` on the produced diff, file exists | routing, side effects, "did it build" |
 | 2 | **Rule / schema** — Zod parse, regex, JSON shape, required fields | structured output, format contracts |
-| 3 | **LLM judge** — rubric prompt on a stronger tier (`claude-opus-5-5`) | open-ended quality no rule can express |
+| 3 | **LLM judge** — rubric prompt on a stronger tier (`claude-opus-5-6`) | open-ended quality no rule can express |
 | 4 | **Human** — label a sample | calibrating the judge; ambiguous cases |
 
 - **Assert on the trace, not the reply.** Which tools were called, with which args, in what order. The reply's claims are not evidence → [output-completeness](../writing-for-agents/output-completeness.md#5-test-that-the-rules-actually-bind).
@@ -72,7 +73,7 @@ evals/
 ├── judges/
 │   └── rubric-review-quality.md
 └── baselines/
-    └── claude-sonnet-5-5.json   # last accepted pass rates per suite, per model
+    └── claude-sonnet-5-6.json   # last accepted pass rates per suite, per model
 ```
 
 ```bash
@@ -104,7 +105,7 @@ Report next to the pass rate: `total spend ÷ passing runs`. A cheaper model tha
 ## 📋 PR paste format
 
 ```
-Evals (k=3, base: main @ <sha>, model: claude-sonnet-5-5)
+Evals (k=3, base: main @ <sha>, model: claude-sonnet-5-6)
 | suite    | metric | base | head | Δ     |
 | routing  | pass^3 | 1.00 | 1.00 | 0     |
 | refund   | pass@3 | 0.80 | 0.93 | +0.13 |

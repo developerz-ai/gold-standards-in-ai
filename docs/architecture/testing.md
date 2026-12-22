@@ -56,7 +56,7 @@ For Rust: integration tests boot the service against a real Postgres CI service 
 | Own compose project name (`name: <app>-test`) | Compose reconciles by project name — `up` on the test file recreates the dev stack's containers |
 | Host ports off the defaults (`15432`, `16379`), bound `127.0.0.1` only; container side stays default | the test stack can't start while dev holds `5432`; the creds in the file face the network |
 | Silent: server log levels at `fatal`, log driver `none` | the daemon keeps a JSON log of every failing statement a negative test runs; debug a dead server with `up <service>` attached |
-| No `TEST_*_URL` set → the live suite **skips**, never fails | a laptop with no Docker reads the gate as red |
+| No `TEST_*_URL` set → the live suite **skips on a laptop** and says so in the last line; **in CI a skip is a failure** | a laptop with no Docker reads the gate as red; a CI job missing its database passes having run nothing |
 | Every `CREATE DATABASE` a test runs is named by **one helper** carrying pid + time + random; a guard refuses a literal name | fixed names (`x_jobs_probe`): two runs on one server, the first `afterAll` drops the DB under the other's running tests. Pid alone collides — two containers run pid 1 |
 
 ```ts
@@ -180,7 +180,7 @@ storageConformance("postgres", async () => pgStorage(await testDb()));
 
 The suite is the agent's inner loop — it should saturate the machine, not one core of it.
 
-- **Run test files in parallel by default** (Bun does; most runners need a flag). Workers = **min(CPU side, memory side)**, read from the cgroup and the measured per-worker peak, never `nproc` or host RAM alone; on a dedicated CI runner that is the whole runner → [worker count](../ai-agents/multi-agent-ops.md#-worker-count-the-smaller-of-cpu-and-memory).
+- **Run test files in parallel by default** (Bun: `bun test --parallel`; most runners need a flag). Workers = **min(CPU side, memory side)**, read from the cgroup and the measured per-worker peak, never `nproc` or host RAM alone; on a dedicated CI runner that is the whole runner → [worker count](../ai-agents/multi-agent-ops.md#-worker-count-the-smaller-of-cpu-and-memory).
 - **Fan out workspaces too**, not just files: run each package's suite concurrently rather than sequentially. On a 14-workspace monorepo that alone is most of the win.
 - **Unit tests must be embarrassingly parallel** — no shared files, no fixed ports, no global singletons, no order dependencies. Any test that only passes when it runs first is a bug.
 - **Shard across CI runners** for the long tail, and **size the runner to the job** (a formatter on 2 vCPU, the full suite on 8–16) → [smart-builds](../developer-experience/smart-builds.md#4-cache-everything-that-didnt-change).

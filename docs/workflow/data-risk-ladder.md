@@ -1,6 +1,8 @@
 # 🪜 Data-Risk Ladder — never lose data
 
-**Any step that can lose data climbs the ladder, one rung at a time, each rung proven before the next.** A migration, a cutover, a datastore move, a restore, a teardown. Losing data is the one failure an agent cannot fix forward.
+**Any step that can lose data climbs the ladder, one rung at a time, each rung proven before the next.** A cutover, a datastore move, a restore, a teardown, a migration that drops or rewrites. Losing data is the one failure an agent cannot fix forward.
+
+**An additive migration does not climb it.** A new table or a nullable column deploys with the code, writers running, no drill. Its lock still counts: while `ALTER TABLE` waits for a long transaction, every later query waits behind it. Set `lock_timeout` **below the live request deadline** and retry with backoff. An index on a big table is its own job, which drops an `INVALID` leftover before it retries → [lock-safe DDL](../architecture/data-and-scale.md#-lock-safe-ddl--deploy-ordering).
 
 ## 🪜 The rungs (as of 2026-11)
 
@@ -27,7 +29,16 @@ A backup nobody restored is a hope, not a backup. Rung 4 is the one skipped unde
 
 A broken change is fixed by a new change: a red deploy gets a fix PR, written from the evidence — logs, the failing probe, the trace.
 
-| Why not revert | The mechanism |
+**Users are hurting now → bring the service back first, in minutes.** Redeploying the last good image is a deploy, not a revert: `main` keeps the change and the fix goes forward from it.
+
+| Broken | First | Then |
+|---|---|---|
+| the new build, schema unchanged or only added to | redeploy the last good image → [when that is safe](../infrastructure/deploy-contract.md#-rollback) | the fix PR |
+| the new build, after a drop or a rewrite | no way back: the fix PR, at once | the missing rung goes into the plan |
+| data written wrong | stop the writer | a gated backfill |
+| `main` is red, nothing deployed | the fix PR. A clean `git revert` only when `main` blocks others and no fix is in hand | re-land with the fix |
+
+| Why not `git revert` | The mechanism |
 |---|---|
 | Migrations do not revert | a migration runs once, everywhere, on merge → [merge → deploy](../developer-experience/ai-first-cicd.md#6-merge--deploy-without-a-human-bottleneck); reverting the code leaves old code on the new schema |
 | A revert drops what rode the change | the other fixes in the PR go with it, and the next attempt starts from less |

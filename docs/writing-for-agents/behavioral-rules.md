@@ -30,7 +30,8 @@ Response rules shape how the agent *talks*. Behavioral rules shape how it *codes
 - Touch only what the task requires. No drive-by refactors/reformatting.
 - Match existing style, even when you'd do it differently.
 - Remove only orphans YOUR change created. Pre-existing dead code: flag, don't delete.
-- Every changed line traces to the request.
+- Every changed line traces to the request, or to a small bug you hit in a file you were already editing
+  (fix it, say so). A bug elsewhere → file it, or its own PR.
 
 ### Goal-driven execution
 - Convert tasks to verifiable goals before coding:
@@ -59,7 +60,7 @@ Strong criteria let the agent loop independently — edit, run, check, repeat �
 ```markdown
 ### Be proactive
 - Fix bugs/security issues you see in files you're already editing. Say you did.
-- Ship the mechanical guard with the fix — a defect that can recur gets its lint rule/test in the SAME PR.
+- Ship the test with the fix, in the SAME PR — and a guard when you can name how it would recur.
 - If it felt bad, automate it in the same PR: the same three commands again, prints added then
   deleted, setup knowledge in one head, a command that answers with silence instead of an error.
 - Finish the whole task. Report what you VERIFIED, not what you assume happened.
