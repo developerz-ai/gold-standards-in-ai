@@ -10,10 +10,11 @@ From lol, a coding-agent CLI built for unattended runs, `As of 2026-12`. Its soa
 |---|---|
 | `5xx`, `408`, no connection, `429` without a reset time | quick retries at 1, 2, 4, 8 s; then 15 s, 30 s, 1, 2, 4 min; then every 5 min with jitter, **no last try** |
 | a usage limit with a reset time | one timer until then, no polling |
-| the reply stops halfway | run none of its tool calls; ask the same request again |
-| the sixth cut reply in a row | end the run: each one costs tokens |
+| the connection drops halfway through a reply | run none of its tool calls; ask the same request again |
+| the reply hit the **output limit** | the same request ends the same way: "continue exactly where it stopped", twice at most. A tool call that was cut → ask for it in smaller pieces |
+| the sixth dropped reply in a row | end the run: each one costs tokens |
 | `401` | fetch the key again from its source; the same key back → end |
-| `400` or `413` that says the context is too long | compact, send once more |
+| `400` or `413` that says the context is too long | compact, send once more. History too big for one summary → summarise it in parts, then merge |
 | any other `400`, unknown model, `402` without a reset | end now, with the reason. Waiting cures none of them |
 | `kill -9`, a reboot | resume from the last complete step. A command that was running then has no result: check what it did before running it again → [steps you cannot repeat](../system-design/outbox-and-delivery.md#-steps-you-cannot-repeat--record-then-act) |
 | the laptop slept | waits follow the wall clock: one that passed is over |
@@ -49,10 +50,10 @@ A long run re-reads its history on every step, so the cache decides the bill. Pr
 
 | Signal | Answer |
 |---|---|
-| 3rd identical call | a reminder in the result |
+| 3rd identical call with the same result | a reminder in the result |
 | 8th | refused |
-| any file edited, a new commit, a user message, a compaction | **the count starts over**: a coordinator running the same check after each worker is not stuck |
-| a **foreground** command with no output for 2 min | killed for silence, never for total time; a background one has no silence limit → [shell-tool.md](shell-tool.md) |
+| a different result, any file edited, a new commit, a user message, a compaction | **the count starts over**: a coordinator running the same check after each worker is not stuck |
+| a **foreground** command with no output for 2 min, or for the limit its call set | killed for silence, never for total time; a background one is reported as quiet, not killed → [shell-tool.md](shell-tool.md) |
 | an item at 3× the run's median time | change the approach |
 
 A guard that only refuses never ends the turn. After a handful of refused steps, end it and say why.

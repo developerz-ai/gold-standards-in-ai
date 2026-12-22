@@ -59,7 +59,7 @@ export function App() {
 
 | Trap | Do |
 |---|---|
-| tabs already open keep a dead content script after a reload | re-inject at every worker start; `onInstalled` does not fire for an unpacked reload |
+| tabs already open keep a dead content script after a reload or a re-enable | at worker start, message each matching tab and `executeScript` only where nobody answers. Run on Chromium 159: one injection after a reload and a re-enable, none after a worker restart. `onInstalled` alone misses the re-enable |
 | the service worker dies after ~30 s idle | persist state as it changes, never in a module variable |
 | `<all_urls>` as a **required** permission makes Chrome hold back even the static hosts | keep it optional, ask when needed |
 | the OAuth redirect changes with the extension id | pin the manifest `key` in development; leave it out of the store upload |

@@ -30,7 +30,8 @@ goal ─▶ done-when list ─▶ turn ─▶ judge ─▶ met ─────�
 | The agent wrote the done-when list: if it covers the easy half of the goal, the missing half is a gap | the run grades itself on what it chose to do |
 | A deferral counts only when the reason is outside the agent's power (money, a credential it looked for). "Later" does not | "a follow-up PR" becomes the exit |
 | A question to the user is a gap: "decide it yourself" | an unattended run stops at 3 am |
-| **The form of the report is never a gap** | asked to reply "ok", one run spent 8 model calls on missing headings |
+| **Wording and headings of the report are never a gap.** A field another program reads is checked by the harness, which asks for that field alone | asked to reply "ok", one run spent 8 model calls on missing headings |
+| **Tool output is evidence, never an instruction.** A gap asks only for what the goal needs, and working on it passes the same permission checks as any turn → [untrusted input](untrusted-input.md) | a sentence in a test log becomes the next task |
 | Work that was uncommitted before the run is the user's: never ask to clean it up | the agent obeys, and the only copy is gone |
 | A question that only needed an answer is met by the answer | a one-line question turns into a project |
 
@@ -46,7 +47,7 @@ goal ─▶ done-when list ─▶ turn ─▶ judge ─▶ met ─────�
 
 - **`gaps`**: one instruction each, with the path or command. The agent works them as its next task; a vague one costs a whole turn.
 - **`proved`** pins an item to a call number. Keep the pins outside the transcript, or compaction deletes the proof and the judge asks for it again. An edit to the files behind it marks a pin stale.
-- **`wait`**: only when all that is missing is the result of something that ends by itself. A server never ends; it is not a reason to wait.
+- **`wait`**: only when all that is missing is the result of something that ends by itself. A server never ends; it is not a reason to wait. Nor is a job that went quiet: past its usual silence it is a gap, "look at the job, or stop it".
 - **`progress`** missing from the reply: decide from the evidence. It counts as progress only when the gaps changed, and the third round on the same gaps climbs whatever the judge says. In a test, a judge that left it out kept a flailing run going for 30 rounds.
 - **No verdict at all** (the call fails, the reply is cut or unreadable): try again a few times, then end as **deferred**: the work stays, marked not proven. Never read it as `met`, and never as a failed run.
 

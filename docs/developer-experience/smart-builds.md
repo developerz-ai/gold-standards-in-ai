@@ -111,7 +111,7 @@ A slow, deterministic check (clang-tidy, a render, a compile-heavy lint) may ski
 | the key holds **everything the verdict reads**: file and included bytes, config, full command, tool binary, runtime version, the wrapper script | one missing input is a permanent wrong pass |
 | one test per input: change it, expect a miss | the key is the whole safety |
 | store passes only | a cached failure hides the fix |
-| only for a verdict on **runtime behaviour** (a render, a test): hash the unit's tree-shaken bundle instead of its files | comment and type edits keep the pass. Never for a linter or a typecheck: they read exactly what the bundle drops |
+| only when the check **runs the bundle itself** (a render, an end-to-end run): hash that bundle in place of its sources, plus the test, its fixtures and all else it reads | comment and type edits keep the pass. Never for a linter, a typecheck or a unit test: they read what the bundle drops |
 | **a nightly run reads no stored pass and replaces the store with what it finds** | a wrong one lives about a day; a nightly that only ignores it leaves it for the next PR |
 | shard by a hash of the path, not by index | adding a file does not move every other one |
 

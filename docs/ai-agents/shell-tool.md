@@ -26,9 +26,10 @@ NO_COLOR=1 TERM=dumb npm_config_yes=true PYTHONUNBUFFERED=1
 
 | Where | Rule |
 |---|---|
-| foreground | killed after 2 min **without new output**; moved to the background at 10 min |
-| background | no silence limit; the agent is told when it exits |
-| waiting for a server | `until: "<regex>"` returns on the first matching line and leaves it running |
+| foreground | killed after 2 min **without new output**; moved to the background at 10 min. The call can raise the limit (`silence_ms`) |
+| known to be quiet for longer: a cold build, a big link | raise it from a healthy run, or start in the background |
+| background | never killed for silence; the agent is told when it exits, and when it has been quiet for long |
+| waiting for a server | `until: "<regex>"` returns on the first matching line and leaves it running. The **wait** has a deadline: then it returns "not ready", the log path and the last lines |
 
 Two traps, both found in a shipped harness:
 

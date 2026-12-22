@@ -594,6 +594,9 @@ assert_fence 'a fence closes in a CRLF file' './README.md docs/gone.md' \
 assert_fence 'a fence inside CDATA is refused' \
     './README.md:2 fence: opens inside HTML; put a blank line between' \
     '<![CDATA[\n```\n]]>\n[gone](docs/gone.md)\n```\n'
+assert_fence 'another mark inside a comment does not end it' \
+    './README.md:5 fence: opens inside HTML; put a blank line between' \
+    '<!--\n]]>\n</pre>\n\n```\n-->\n[gone](docs/gone.md)\n```\n'
 new_fixture
 printf '<https://example.com>\n```text\n[no](docs/no.md)\n```\n' > "$root/README.md"
 assert_validation 'a fence right under a bare link is plain' 0 ''

@@ -63,6 +63,7 @@ Providers cache a **matching prefix**. One variable value placed early invalidat
 
 - **Failover is a cold cache.** A step served by another account or key starts from an empty cache; sealed reasoning replays only to the account that minted it.
 - **Pin it on the wire, per row:** a test that each request of one conversation is a full byte prefix of the next, and that every hint is a header, a key or a breakpoint — never a byte the model reads.
+- **Compact while the summary call still fits:** at 60% of a very large window, otherwise when the next request would not fit (window − max output − 5%).
 - **Compact on the same prefix.** The summary call sends the same tools, system prompt and model, with its instruction last; one harness sent it without tools and re-read the whole history uncached. Trim old tool results only when the cache is already cold → [long runs](long-runs.md#-keep-the-cache-warm).
 - **TTL — unconfirmed here, check the provider's current docs before relying on it:** Anthropic documents a short default entry lifetime refreshed on each hit and an optional 1-hour TTL at a higher write price; a router may apply a 1-hour TTL itself on some lanes. A loop whose steps are minutes apart (a long test run between tool calls) is the case where the TTL choice decides the hit rate.
 

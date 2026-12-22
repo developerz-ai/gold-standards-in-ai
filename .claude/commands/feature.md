@@ -112,7 +112,7 @@ Each hit is a merge blocker on its own.
 
     ```bash
     git fetch origin                          # did main move?
-    git add docs/<paths> README.md            # name the paths — never `git add -A`
+    git add docs/<paths> README.md llms.txt   # name the paths — never `git add -A`; llms.txt goes with the map
     git status --short                        # then READ it
     git commit && git push -u origin HEAD
     gh pr create                              # Summary + the doc-map rows changed

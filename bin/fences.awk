@@ -9,7 +9,8 @@ function refuse(line, why) { if (lint) printf "%s:%d fence: %s\n", name, line, w
 FNR == 1 {
     if (fence != "") refuse(opened, "never closed")
     fence = prev = ""
-    html = raw = 0
+    html = 0
+    raw = ""
     name = FILENAME
 }
 {
@@ -33,7 +34,7 @@ FNR == 1 {
         next
     }
     if (mark != "" && (mark ~ /^~/ || rest !~ /`/)) {
-        if (html || raw) refuse(FNR, "opens inside HTML; put a blank line between")
+        if (html || raw != "") refuse(FNR, "opens inside HTML; put a blank line between")
         else if (prev != "" && (lead ~ /\t/ || length(lead) > 3)) refuse(FNR, "indented four or more; put a blank line above it")
         fence = mark
         indent = lead
@@ -43,8 +44,16 @@ FNR == 1 {
     if (text ~ /^(([-*+]|[0-9]+[.)])[ \t]+)+(```|~~~)/) refuse(FNR, "on the same line as a list marker")
     if (text == "") html = 0
     else if (text ~ /^<[\/A-Za-z]/ && text !~ /^<[A-Za-z][A-Za-z0-9+.-]*:/) html = 1 # <https://…> is a link
-    if (text ~ /^<(!--|!\[CDATA\[|pre|script|style|textarea)/) raw = 1
-    if (text ~ /-->|\]\]>|<\/(pre|script|style|textarea)>/) raw = 0
+    # Raw HTML runs to its own end mark, blank lines included; raw holds that mark.
+    low = tolower(text)
+    if (raw == "") {
+        if (low ~ /^<!--/) raw = "-->"
+        else if (low ~ /^<!\[cdata\[/) raw = "]]>"
+        else if (low ~ /^<\?/) raw = "?>"
+        else if (low ~ /^<![a-z]/) raw = ">"
+        else if (low ~ /^<(pre|script|style|textarea)/) raw = "</"
+    }
+    if (raw == "</" ? low ~ /<\/(pre|script|style|textarea)>/ : raw != "" && index(low, raw)) raw = ""
     prev = text
     if (!lint) print
 }
