@@ -63,6 +63,7 @@ Providers cache a **matching prefix**. One variable value placed early invalidat
 
 - **Failover is a cold cache.** A step served by another account or key starts from an empty cache; sealed reasoning replays only to the account that minted it.
 - **Pin it on the wire, per row:** a test that each request of one conversation is a full byte prefix of the next, and that every hint is a header, a key or a breakpoint — never a byte the model reads.
+- **Compact on the same prefix.** The summary call sends the same tools, system prompt and model, with its instruction last; one harness sent it without tools and re-read the whole history uncached. Trim old tool results only when the cache is already cold → [long runs](long-runs.md#-keep-the-cache-warm).
 - **TTL — unconfirmed here, check the provider's current docs before relying on it:** Anthropic documents a short default entry lifetime refreshed on each hit and an optional 1-hour TTL at a higher write price; a router may apply a 1-hour TTL itself on some lanes. A loop whose steps are minutes apart (a long test run between tool calls) is the case where the TTL choice decides the hit rate.
 
 ## ♻️ Hot-reload agent config without a cold cache
@@ -167,7 +168,7 @@ Wire-up rules:
 - **Cache MCP `tools()` per session** — re-listing on every step is both slow and expensive.
 - **`prepareStep` / dynamic tool sets:** narrow the *active* tool set per phase when the phase is unambiguous, but keep the discovery tool present so nothing becomes unreachable.
 - **Descriptions are the routing signal.** They're the part you cannot cut — trim schemas and examples first, never the sentence that tells the model when to reach for the tool.
-- **Every collapse is eval-gated.** If tool-selection accuracy drops, the byte saving doesn't count.
+- **Every collapse is eval-gated.** If tool-selection accuracy drops, the byte saving doesn't count. It does drop: folding `send` into `task {id}` took one weaker model from 30/43 right first calls to 12/30, and the tools were split again (2026-12).
 
 ## 🚫 What "never trade capability for tokens" forbids
 

@@ -42,9 +42,9 @@ FNR == 1 {
     }
     if (text ~ /^(([-*+]|[0-9]+[.)])[ \t]+)+(```|~~~)/) refuse(FNR, "on the same line as a list marker")
     if (text == "") html = 0
-    else if (text ~ /^<[\/A-Za-z]/) html = 1
-    if (text ~ /^<(!--|pre|script|style|textarea)/) raw = 1
-    if (text ~ /-->|<\/(pre|script|style|textarea)>/) raw = 0
+    else if (text ~ /^<[\/A-Za-z]/ && text !~ /^<[A-Za-z][A-Za-z0-9+.-]*:/) html = 1 # <https://…> is a link
+    if (text ~ /^<(!--|!\[CDATA\[|pre|script|style|textarea)/) raw = 1
+    if (text ~ /-->|\]\]>|<\/(pre|script|style|textarea)>/) raw = 0
     prev = text
     if (!lint) print
 }

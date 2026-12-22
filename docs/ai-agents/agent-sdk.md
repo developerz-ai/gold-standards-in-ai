@@ -92,7 +92,7 @@ text ─▶ parser/regex ─▶ items + confidence ─┬─ ≥ threshold ─�
 ## Memory across turns
 - Persist messages to a DB (role, content, tool calls, token usage) for replay.
 - **Compact** when history exceeds a threshold: summarize the oldest messages, keep the most recent N intact. The summary **always keeps the tried/failed list** — approaches attempted, why each failed — or the agent re-tries them after compaction.
-- **Inject guidance mid-run** via `prepareStep` — append a `[Human guidance]` user message before the next step.
+- **Inject guidance mid-run** via `prepareStep` — append a `[Human guidance]` user message before the next step. Store it as its own message, kept word for word through compaction: guidance riding on a tool result is trimmed with it. Pass it to the [final check](done-judge.md) too.
 
 ## System prompt structure
 Role → what it has access to → rules → "do NOT" → current task → repo context. Load repo context from `CLAUDE.md` + `README` + `.claude/` (cap the total). Task-specific role lines (implement vs bug-fix vs triage vs refactor) sharpen behavior. Same principles as [writing for agents](../writing-for-agents/README.md) — you're writing a system prompt the same way you'd write a `CLAUDE.md`. Orchestrator vs worker prompts, when the agent may ask per mode, byte budgets and effort per tier → [system-prompts.md](../writing-for-agents/system-prompts.md).

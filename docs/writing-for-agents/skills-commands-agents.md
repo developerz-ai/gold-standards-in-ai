@@ -57,7 +57,7 @@ Skill sprawl = overlapping descriptions competing for the same trigger. Before w
 Common categories: development (your stack's patterns), database-design, performance-optimization, deploy, dns, mail, debug-prod, use-browser (Playwright), migration-management.
 
 ## ⚡ Slash commands — workflows
-```yaml
+```markdown
 ---
 description: Create a structured implementation plan
 argument-hint: [what you want to do]
@@ -67,7 +67,7 @@ argument-hint: [what you want to do]
 
 1. Explore the codebase (grep, glob, read). Find patterns to follow.
 2. Map affected files + dependencies.
-3. Write `.plans/<feature>/plan.md`: files to create/modify, steps, tests, edge cases.
+3. Write `docs/plans/<date>/<feature>/plan.md`: files to create/modify, steps, tests, edge cases.
 4. Each step gets `step → verify: <check>`.
 ```
 
@@ -82,7 +82,7 @@ The canonical loop:
 Commands can invoke skills and spawn subagents internally.
 
 ## 🤖 Subagents — specialists
-```yaml
+```markdown
 ---
 name: backend-expert
 description: Backend specialist. Models, services, controllers, migrations, tests.

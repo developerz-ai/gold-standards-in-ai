@@ -56,6 +56,16 @@ axum::serve(listener, app)
 
 ## Build & ship
 - `cargo fmt` + `cargo clippy -D warnings` in the lint gate.
+- **Cut the debug info.** `target/` went from 43 to 2.7 GB and the largest test binary from 305 to 50 MB; `file:line` backtraces survive:
+  ```toml
+  [profile.dev]
+  debug = "line-tables-only"
+  split-debuginfo = "unpacked"
+  [profile.dev.package."*"]
+  opt-level = 1
+  debug = false
+  ```
+- **nextest runs each test in its own process**, so `serial_test` serialises nothing. Use a test group with `max-threads = 1`.
 - Unit tests for pure logic (no DB); integration tests against a real Postgres CI service container; `proptest` for invariants where the shape matters more than specific values.
 - Multi-arch container (amd64 + arm64), pushed to GHCR/DOCR, deployed via [ArgoCD](../infrastructure/kubernetes-gitops.md).
 

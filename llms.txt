@@ -108,6 +108,9 @@ Read 00-philosophy.md first, then only the docs your task needs. With a shell, c
 - [harness-techniques.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/harness-techniques.md): 🧰 harness techniques — tokens saved on a strong model, a weak model still finishing; meter first, every clip leaves a door
 - [evals.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/evals.md): 📏 evals — capability vs regression, pass@k vs pass^k, graders, run before merge
 - [untrusted-input.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/untrusted-input.md): 🧪 everything an agent reads is data — lethal trifecta, reader/actor split, repo config as executable surface
+- [done-judge.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/done-judge.md): ⚖️ the done judge — a run ends on tool results, not on a claim; gaps become the next turn; test the judge with false claims
+- [long-runs.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/long-runs.md): 🌙 survive the night — an outage is a pause, resume from the last complete step, keep the cache warm
+- [shell-tool.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/shell-tool.md): 🐚 commands that cannot hang an agent — no stdin, no pager, kill for silence and never for time
 - [media-generation.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/ai-agents/media-generation.md): 🎬 images, video, audio & speech via OpenRouter
 
 ## 6. ☸️ Infrastructure

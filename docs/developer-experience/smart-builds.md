@@ -68,7 +68,7 @@ Several processes can run identical bytes (one runtime, an env var picks the ent
 
 | Layer | Cache | Key on |
 |---|---|---|
-| Dependencies | package manager cache | the lockfile |
+| Dependencies | package manager cache | the lockfile's **resolved** section: hash `bun.lock` from `"packages"` down, so a version bump of your own still hits. Skip `restore-keys` here: it grew one cache from 34 to 287 MB |
 | Docker | BuildKit layer cache (`cache-from`/`cache-to`, registry or sticky disk) | Dockerfile + manifest |
 | Compiled artifacts | Rust `target/`, TS build info | lockfile + toolchain version |
 | Test browsers | the browser download dir | the framework version |
@@ -100,7 +100,20 @@ Change detection decides **what to build and restart**, not what to *verify*.
 
 - Never skip lint/typecheck/test for a workspace whose dependency changed — that's exactly the fan-out the detector exists to compute.
 - Never skip the whole gate because "only tests changed". A test-only change still has to pass.
-- Never let a cache decide correctness. A cache that's wrong must produce a **rebuild**, not a pass.
+- Never let a cache decide correctness. A cache that's wrong must produce a **rebuild**, not a pass. The one exception is below, with its price.
+
+### 🧾 Caching a clean verdict
+
+A slow, deterministic check (clang-tidy, a render, a compile-heavy lint) may skip an input it already passed. Measured on one file: 36 s, then 1.5 s; the CI lint legs went from 15–19 min to about 2 on a warm cache (one run). Cold runs and the nightly stay as slow as before.
+
+| Rule | Because |
+|---|---|
+| the key holds **everything the verdict reads**: file and included bytes, config, full command, tool binary, runtime version, the wrapper script | one missing input is a permanent wrong pass |
+| one test per input: change it, expect a miss | the key is the whole safety |
+| store passes only | a cached failure hides the fix |
+| only for a verdict on **runtime behaviour** (a render, a test): hash the unit's tree-shaken bundle instead of its files | comment and type edits keep the pass. Never for a linter or a typecheck: they read exactly what the bundle drops |
+| **a nightly run reads no stored pass and replaces the store with what it finds** | a wrong one lives about a day; a nightly that only ignores it leaves it for the next PR |
+| shard by a hash of the path, not by index | adding a file does not move every other one |
 
 ## Speed targets
 

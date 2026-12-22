@@ -591,6 +591,12 @@ assert_fence 'a fence that is never closed is refused' './README.md:1 fence: nev
     '```text\n[gone](docs/gone.md)\n'
 assert_fence 'a fence closes in a CRLF file' './README.md docs/gone.md' \
     '```text\r\n[no](docs/no.md)\r\n```\r\n[gone](docs/gone.md)\r\n'
+assert_fence 'a fence inside CDATA is refused' \
+    './README.md:2 fence: opens inside HTML; put a blank line between' \
+    '<![CDATA[\n```\n]]>\n[gone](docs/gone.md)\n```\n'
+new_fixture
+printf '<https://example.com>\n```text\n[no](docs/no.md)\n```\n' > "$root/README.md"
+assert_validation 'a fence right under a bare link is plain' 0 ''
 new_fixture
 printf -- '- item\n\n\t```text\n\t[no](docs/no.md)\n\t```\n- item\n  ```text\n  [no](docs/no.md)\n  ```\n' > "$root/README.md"
 assert_validation 'plain fences in a list, by tab or spaces, are examples' 0 ''

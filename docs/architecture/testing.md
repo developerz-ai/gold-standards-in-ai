@@ -91,6 +91,10 @@ Same rule for waiting on **state**: assert the observable value (`client.status 
 
 If a test needs `sleep`, the code under test is missing a seam. Fix the seam, not the test.
 
+**A product timeout is a wait too.** A test that proves "gives up after 30 s" takes 30 s, unless the limit is a parameter whose default is 30 s. In one suite, tests of 2 s or more were 62% of all test time: start there.
+
+**Put test files on tmpfs** (`TMPDIR=/dev/shm/…`, after checking it is writable and has room): ten disk-bound tests went from 137 to 88 s, a 2,000-file one from 11 to 1.5 s.
+
 ## 🧵 Concurrency tests — gate the background, never time it
 
 **Rule: the test decides when background work ends, when a call is parked, and when a cancel lands.** A fixed sleep ("the background command ends later") ends inside the wrong step once a sanitizer or a loaded CI box stretches the timeline. As of 2026-12, the flaky tests of one large C++ PR (a C++23 coding-agent CLI) had this shape: green alone, red on a sanitizer leg in CI.
@@ -183,6 +187,8 @@ The suite is the agent's inner loop — it should saturate the machine, not one 
 - **Run test files in parallel by default** (Bun: `bun test --parallel`; most runners need a flag). Workers = **min(CPU side, memory side)**, read from the cgroup and the measured per-worker peak, never `nproc` or host RAM alone; on a dedicated CI runner that is the whole runner → [worker count](../ai-agents/multi-agent-ops.md#-worker-count-the-smaller-of-cpu-and-memory).
 - **Fan out workspaces too**, not just files: run each package's suite concurrently rather than sequentially. On a 14-workspace monorepo that alone is most of the win.
 - **Unit tests must be embarrassingly parallel** — no shared files, no fixed ports, no global singletons, no order dependencies. Any test that only passes when it runs first is a bug.
+- **Start the slowest files first.** A long file that starts last runs alone at the end. Bun: `--parallel --timings=<file> --update-timings` records each file's time and starts the slowest first; it balances `--shard` too.
+- **Rerun changed test files five times on the PR** (`bun test --rerun-each 5 <files>`, capped at ~40 files): a flake is caught in the PR that adds it.
 - **Shard across CI runners** for the long tail, and **size the runner to the job** (a formatter on 2 vCPU, the full suite on 8–16) → [smart-builds](../developer-experience/smart-builds.md#4-cache-everything-that-didnt-change).
 
 **Parallel is only safe with per-worker isolation** — otherwise suites truncate under each other and you get wandering failures naming tables the suite never wrote (sometimes even a mid-run auth error):

@@ -77,9 +77,9 @@ evals/
 ```
 
 ```bash
-bun run eval                          # all suites, k from config
-bun run eval --suite routing --k 5    # one suite
-bun run eval --baseline main          # diff pass rates vs the merge base
+bun run eval --max-cost 5                          # all suites, k from config
+bun run eval --max-cost 5 --suite routing --k 5    # one suite
+bun run eval --max-cost 5 --baseline main          # diff pass rates vs the merge base
 ```
 
 - Name files `*.eval.ts` so `bun test` never picks them up.
@@ -87,6 +87,10 @@ bun run eval --baseline main          # diff pass rates vs the merge base
 - `baselines/` updates only in a PR that explains the delta.
 - **The harness is code, and it runs in CI.** Case loading, scoring and the baseline diff are deterministic — test them in the normal gate with a mock model, so a broken case→score wiring is not discovered by a paid run.
 - **Run on the product's own provider path** — the same provider factory and key the product uses. An eval over a friendlier wire measures a product nobody ships.
+- **Prove the harness can tell right from wrong before a paid run.** Per task: the gold answer passes, an empty answer fails.
+- **Stop each try where the question is decided.** "Does it name the missing key before changing code?" is answered at the first edit; kill the run there. That bought ~10 tries per cell for under $3 in total.
+- **One container per try, empty home.** With only `HOME` emptied, one model went looking for the missing token in the owner's real home directory.
+- **A paid run without `--max-cost` is refused.**
 - **Zero is never green.** An empty suite, an empty corpus, a `0/0` rate: throw, never render a percentage.
 - **"Could not compare" blocks.** A baseline on another model, a missing baseline: the verdict is *unknown*, never *no worse*.
 
@@ -95,6 +99,7 @@ bun run eval --baseline main          # diff pass rates vs the merge base
 - **Real transcripts and incidents first.** Every routing bug in prod becomes a case before the fix.
 - **Negatives:** inputs where the right move is *no* tool, or the *other* similar tool. Routing evals with only positives reward always-calling.
 - **Edge and adversarial:** ambiguous phrasing, missing args, injected instructions in tool results → [untrusted-input](untrusted-input.md).
+- **Text with no measured effect is deleted.** A rewritten prompt is unproven until it wins; every line of a system prompt is paid on every request. One "aim high, think ahead" rewrite passed the same checks as the old prompt, showed no effect over ~20 tries per version (14 of 20 against 16 of 24), and came out.
 - **Hold out a split.** Tune the prompt on one set, report on the other.
 - A run that **stalls** (no progress — [agent-work-limits](agent-work-limits.md#the-one-bound-that-stays-lack-of-progress)) is a fail, never a skip.
 
