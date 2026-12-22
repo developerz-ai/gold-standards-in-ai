@@ -72,9 +72,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: .bun-version }
       - run: bun install --frozen-lockfile
-      - run: bun run lint
-      - run: bun run typecheck
-      - run: bun test
+      - run: bin/check      # the local gate, unchanged: lint, types, unit, integration; it starts the test stack itself
 ```
 
 ## Build & deploy pipeline

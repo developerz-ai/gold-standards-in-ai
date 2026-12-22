@@ -91,13 +91,13 @@ last_updated: 2026-07-21
 1. **Understand** — restate the goal in one line; fetch cited URLs, extract the mechanism, translate onto this stack.
 2. **Distrust the paperwork** — see below. Do this *before* planning work off any plan or doc.
 3. **Explore in parallel** — read-only agents map every affected surface → a ranked worklist in PR-sized batches. ([hive rules](../ai-agents/hive-mind.md))
-4. **Track** — one sub-issue per slice; `Fixes #NNN` auto-closes on merge.
+4. **Track** — one sub-issue per slice; `Fixes #NNN` auto-closes on merge. One session, one team → [`status.yml` alone](../workflow/github-issues-milestones.md#map-a-planx-plan--github).
 5. **Build primitive-first** — land one reusable primitive with its first real caller, then adopt everywhere. No abstractions before consumers.
 6. **Verify** — typecheck + lint + test as the green gate; user-facing changes driven in a real browser.
-   Then **one fresh-context reviewer** over the diff for all three at once: bugs, missing items, slop (tests of framework behaviour, checks for impossible cases, debug prints). Fix, re-run the gate → [behavioral-rules.md](behavioral-rules.md). A second round only for a correctness or security finding.
+   Then **one fresh-context reviewer** over the diff for all three at once: bugs, missing items, slop (tests of framework behaviour, checks for impossible cases, debug prints). Fix, re-run the gate → [behavioral-rules.md](behavioral-rules.md). A second round only after a blocking finding: correctness, security, or a missing deliverable.
 7. **PR + merge sequentially** — never in parallel; each merge rebases `main` under the others.
 8. **Deploy + watch** — confirm the roll landed with a live probe, not a bundle grep.
-9. **Close** — verify auto-closes fired; close the parent by hand. Re-check the original symptom in prod.
+9. **Close** — verify auto-closes fired and close the parent by hand, or set `status.yml` to `complete`. Re-check the original symptom in prod.
 
 **Read autonomy from the prompt.** "Just ship it" → run start-to-finish, decide everything, surface decisions in the PR body. Tentative ask → clarify the genuinely ambiguous, stop before merge. Risk changes the proof, not who decides: auth work → a cross-tenant test and [two reviewers](reviewer-agents.md#high-stakes-two-independent-reviewers); data → the [ladder](../workflow/data-risk-ladder.md). Stop only for [the acts that stay human](../00-philosophy.md#who-this-is-for-ai-writes-100-of-the-code).
 

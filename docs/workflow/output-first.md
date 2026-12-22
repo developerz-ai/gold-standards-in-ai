@@ -21,7 +21,7 @@ Everything else is a trade. Make it, say it in one line, move on.
 
 ## 🧪 The test for every step in the process
 
-Ask of each gate, review, form, approval and meeting:
+Ask of each step that **a person or an agent must perform or wait for**: a form, an approval, a second review round, a meeting, a checklist line.
 
 | Question | Answer that kills it |
 |---|---|
@@ -31,6 +31,14 @@ Ask of each gate, review, form, approval and meeting:
 | Who waits on it? | a person asleep |
 
 A step that fails is deleted, not made optional. An optional step is still read by every agent, every time.
+
+**This test does not apply to:**
+
+| Kept | Because |
+|---|---|
+| a machine gate that guards a named failure: a test, a type check, a scanner, a restore check | quiet is what it looks like when it works. Too slow → make it fast. Remove it only when something else already refuses the same failure |
+| the three things above | no quiet quarter makes a lost database cheap |
+| [the acts that stay human](../00-philosophy.md#who-this-is-for-ai-writes-100-of-the-code): spend, the last backup, a key in live use | waiting is the point |
 
 ## 🛡️ Security is a property of the design, never a queue
 

@@ -138,7 +138,7 @@ Decide on three horizons, and name the one that was not obvious in the PR body:
 |---|---|
 | An agent dies mid-edit | its work is uncommitted in the tree; resume that agent with what survived — never a fresh agent on its paths |
 | The gate is red, cause unclear | bisect by slice; drop the offending slice to the sweep-up PR, ship the rest |
-| A merge breaks production | last good image first, diagnose second; the fix is its own PR → [restore, then fix forward](data-risk-ladder.md#-fix-forward-never-revert) |
+| A merge breaks production | last good image first, if its schema still fits; diagnose second; the fix is its own PR → [restore, then fix forward](data-risk-ladder.md#-fix-forward-never-revert) |
 | A production write went wrong | run the reversal you wrote first |
 | A finding "needs a human decision" | decide, log the reasoning, ship; defer only a step that spends money, with the exact ask |
 | Context running low | update the ledger on disk and continue — never end the campaign to report progress |
