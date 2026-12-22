@@ -143,6 +143,12 @@ if [[ -f docs/README.md ]]; then
     done
 fi
 
+# Everything above read each fence as a plain one. Refuse the fences where that is a guess.
+unclear=$(find . -name '*.md' -exec awk -v lint=1 -f "$fences" {} +)
+if [[ -n $unclear ]]; then
+    diagnostics+=("$unclear")
+fi
+
 if [[ ${#diagnostics[@]} -gt 0 ]]; then
     printf '%s\n' "${diagnostics[@]}"
     exit 1

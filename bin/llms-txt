@@ -20,6 +20,9 @@ cd "$root"
 [[ -d docs ]] || { printf 'llms-txt: no docs directory, refused to grade\n' >&2; exit 75; }
 [[ -r $bin/fences.awk ]] || { printf 'llms-txt: missing bin/fences.awk, refused to grade\n' >&2; exit 75; }
 
+unclear=$(awk -v lint=1 -f "$bin/fences.awk" README.md)
+[[ -z $unclear ]] || { printf 'llms-txt: %s\n' "$unclear" >&2; exit 1; }
+
 row='^- \[([^]]+)\]\((docs/[^)]+)\) — (.*)$'
 map=''
 listed=$'\n' # the rows' own paths: a link inside a hook is not a row

@@ -1,38 +1,51 @@
-# Drops fenced code blocks as GitHub reads them. Shared by check-docs and llms-txt.
-# A fence is ``` or ~~~, indented at most three spaces from the list item that holds
-# it. It ends at the same mark, at least as long, with nothing after it, or where its
-# list item ends.
+# Fenced code blocks, read strictly. Shared by check-docs and llms-txt.
+#
+#   awk -f fences.awk FILE               the file without its fenced blocks
+#   awk -v lint=1 -f fences.awk FILE...  one line per fence that is not plain to read
+#
+# Where a fence ends can depend on the list or the HTML around it. Such a fence is
+# refused, never guessed: a wrong guess hides a broken link.
+function refuse(line, why) { if (lint) printf "%s:%d fence: %s\n", name, line, why }
+FNR == 1 {
+    if (fence != "") refuse(opened, "never closed")
+    fence = prev = ""
+    html = raw = 0
+    name = FILENAME
+}
 {
     sub(/\r$/, "")
-    match($0, /^ */)
-    indent = RLENGTH
-    text = substr($0, indent + 1)
+    match($0, /^[ \t]*/)
+    lead = substr($0, 1, RLENGTH)
+    text = substr($0, RLENGTH + 1)
 
-    if (fence != "" && text != "" && indent < base) fence = ""
+    if (fence != "" && text != "" && substr($0, 1, length(indent)) != indent) {
+        refuse(FNR, "this line is inside one and indented less than it")
+        fence = ""
+    }
+    mark = match(text, /^(```+|~~~+)/) ? substr(text, 1, RLENGTH) : ""
+    rest = substr(text, length(mark) + 1)
+
     if (fence != "") {
-        if (indent - base <= 3 && match(text, /^(```+|~~~+)/) &&
-            substr(text, 1, 1) == substr(fence, 1, 1) && RLENGTH >= length(fence) &&
-            substr(text, RLENGTH + 1) ~ /^[ \t]*$/) fence = ""
+        if (substr(mark, 1, 1) == substr(fence, 1, 1) && length(mark) >= length(fence) && rest ~ /^[ \t]*$/) {
+            if (lead != indent) refuse(FNR, "the closing mark is not under the opening one")
+            fence = prev = ""
+        }
         next
     }
-
-    # item[1..depth]: the column where each open list item's content starts
-    if (text != "") while (depth > 0 && indent < item[depth]) depth--
-    base = depth > 0 ? item[depth] : 0
-    while (indent - base <= 3 && match(text, /^([-*+]|[0-9]+[.)]) +/)) {
-        gap = RLENGTH
-        match(text, /^[^ ]+/)
-        if (gap - RLENGTH > 4) gap = RLENGTH + 1 # five spaces: the rest is indented code
-        item[++depth] = base = indent + gap
-        text = substr(text, gap + 1)
-        match(text, /^ */)
-        indent = base + RLENGTH
-        text = substr(text, RLENGTH + 1)
-    }
-    if (indent - base <= 3 && match(text, /^(```+|~~~+)/) &&
-        (text ~ /^~/ || substr(text, RLENGTH + 1) !~ /`/)) {
-        fence = substr(text, 1, RLENGTH)
+    if (mark != "" && (mark ~ /^~/ || rest !~ /`/)) {
+        if (html || raw) refuse(FNR, "opens inside HTML; put a blank line between")
+        else if (prev != "" && (lead ~ /\t/ || length(lead) > 3)) refuse(FNR, "indented four or more; put a blank line above it")
+        fence = mark
+        indent = lead
+        opened = FNR
         next
     }
-    print
+    if (text ~ /^(([-*+]|[0-9]+[.)])[ \t]+)+(```|~~~)/) refuse(FNR, "on the same line as a list marker")
+    if (text == "") html = 0
+    else if (text ~ /^<[\/A-Za-z]/) html = 1
+    if (text ~ /^<(!--|pre|script|style|textarea)/) raw = 1
+    if (text ~ /-->|<\/(pre|script|style|textarea)>/) raw = 0
+    prev = text
+    if (!lint) print
 }
+END { if (fence != "") refuse(opened, "never closed") }

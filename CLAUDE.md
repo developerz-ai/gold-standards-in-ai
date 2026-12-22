@@ -31,7 +31,7 @@ Run from the repo root; each script resolves the repo root itself.
 | `bin/setup` | `mise install` when mise is present; echoes `gold-standards-in-ai: markdown only, no dependencies to install` | once, after clone |
 | `bin/dev` | echoes `gold-standards-in-ai: no app to run - read README.md for the map` | every session |
 | `bin/check` | the gate — `bin/check-docs`, `bin/check-public-tree`, `bin/llms-txt --check` and `bin/test`, side by side; prints only what the public-tree guard read; exit 0 pass, exit 75 an unmet precondition, any other nonzero red | before every commit |
-| `bin/check-docs` | map + relative-link validation, including `#fragment` resolution against the target's headings and a `docs/README.md` row per section directory; one line per finding; exit 1 on a finding, exit 75 when it cannot grade — a missing `docs/` tree | while editing docs |
+| `bin/check-docs` | map + relative-link validation, including `#fragment` resolution against the target's headings and a `docs/README.md` row per section directory; refuses a code fence whose end is not plain (close it under its opener, indent its lines at least as far); one line per finding; exit 1 on a finding, exit 75 when it cannot grade — a missing `docs/` tree | while editing docs |
 | `bin/llms-txt` | writes `llms.txt` from the full map in `README.md`; `--check` is a step of the gate; refuses a map that misses a doc | after adding or renaming a README map row |
 | `bin/test` | regression fixtures for the validator; no downloaded dependencies | when `bin/check-docs` changes |
 | `bin/stop` | no-op — nothing to stop, never removes data | session end (the platform runs it) |

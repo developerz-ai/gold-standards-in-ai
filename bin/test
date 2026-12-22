@@ -193,7 +193,7 @@ Inline `[Missing](inline-missing.md)` example.
 [Missing](fenced-missing.md)
 ```
    ```markdown
-[Missing](indented-fenced-missing.md)
+   [Missing](indented-fenced-missing.md)
    ```
 MARKDOWN
 assert_validation 'inline and fenced code examples ignored' 0 ''
@@ -203,7 +203,8 @@ cat >> "$root/README.md" <<'MARKDOWN'
 ```markdown
 [Missing](fenced-missing.md)
 MARKDOWN
-assert_validation 'unterminated code fence suppresses following links' 0 ''
+assert_validation 'unterminated code fence is refused, not read to the end' 1 \
+    './README.md:2 fence: never closed'
 
 new_fixture
 cat >> "$root/README.md" <<'MARKDOWN'
@@ -560,19 +561,40 @@ assert_gate 'gate refuses another checkout that lost llms.txt' 1 \
     'llms-txt: not in the full map of README.md: docs/topic.md
 llms-txt: add a row there: - [file.md](docs/section/file.md) — one-line hook'
 
-# What only looks like a fence, or closes one with a CRLF, must not hide a broken link.
-new_fixture
+# A fence whose end depends on the list or HTML around it is refused: read wrongly, it hides a link.
 # shellcheck disable=SC2016 # the backticks are Markdown
-printf '\ntext\n\n    ```\n\n[gone](docs/gone.md)\n' >> "$root/README.md"
-assert_validation 'an indented code line does not open a fence' 1 './README.md docs/gone.md'
+{
+assert_fence() {
+    local name=$1 expected=$2
+    new_fixture
+    printf '%b' "$3" > "$root/README.md"
+    assert_validation "$name" 1 "$expected"
+}
+assert_fence 'an indented code line is not taken for a fence' \
+    './README.md docs/gone.md
+./README.md:5 fence: this line is inside one and indented less than it' \
+    'text\n\n    ```\n\n[gone](docs/gone.md)\n'
+assert_fence 'a fence closed deeper than it opened is refused' \
+    './README.md docs/gone.md
+./README.md:5 fence: the closing mark is not under the opening one' \
+    '- item\n\n  ```text\n  [no](docs/no.md)\n    ```\n\n[gone](docs/gone.md)\n'
+assert_fence 'an unindented line inside an indented fence is refused' \
+    './README.md docs/gone.md
+./README.md:4 fence: this line is inside one and indented less than it
+./README.md:6 fence: this line is inside one and indented less than it' \
+    '- - -\n\n  ```text\nsample\n  ```\n[gone](docs/gone.md)\n'
+assert_fence 'a fence on a list marker line is refused' \
+    './README.md docs/gone.md
+./README.md:1 fence: on the same line as a list marker' \
+    '- ```text\n\n[gone](docs/gone.md)\n'
+assert_fence 'a fence that is never closed is refused' './README.md:1 fence: never closed' \
+    '```text\n[gone](docs/gone.md)\n'
+assert_fence 'a fence closes in a CRLF file' './README.md docs/gone.md' \
+    '```text\r\n[no](docs/no.md)\r\n```\r\n[gone](docs/gone.md)\r\n'
 new_fixture
-# shellcheck disable=SC2016 # the backticks are Markdown
-printf '\n- item\n\n  ```text\n  [no](docs/no.md)\n    ```\n- ```text\n  [no](docs/no.md)\n\n[gone](docs/gone.md)\n' >> "$root/README.md"
-assert_validation 'a fence in a list ends at its mark or with its item' 1 './README.md docs/gone.md'
-new_fixture
-# shellcheck disable=SC2016 # the backticks are Markdown
-printf '\r\n```text\r\n[no](docs/no.md)\r\n```\r\n[gone](docs/gone.md)\r\n' >> "$root/README.md"
-assert_validation 'a fence closes in a CRLF file' 1 './README.md docs/gone.md'
+printf -- '- item\n\n\t```text\n\t[no](docs/no.md)\n\t```\n- item\n  ```text\n  [no](docs/no.md)\n  ```\n' > "$root/README.md"
+assert_validation 'plain fences in a list, by tab or spaces, are examples' 0 ''
+}
 
 # A longer fence holds a shorter one, and ~~~ is a fence too: both scripts read them as GitHub does.
 new_fixture

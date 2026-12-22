@@ -63,7 +63,8 @@ await db.transaction(async (tx) => {
   await outbox.enqueue(tx, "send-mail", { mail: "receipt", orderId: order.id });   // a pointer, not HTML
 });
 
-// worker: one key = one address and one body, saved before the first try
+// worker: one key = one address and one body, saved before the first try.
+// concurrency: { key: about, limit: 1 }, so no second run sits between the check and the send
 const about = `receipt:${orderId}`;                                    // a resend asked for by a person has its own
 if (await mailSends.wasSent(about)) return { outcome: "sent" };        // a replay, whatever the address is now
 const order = await orders.get(orderId);
@@ -71,7 +72,7 @@ const to = await recipientOf(order);                                   // now, o
 if (await suppressions.blocks(to, receipt.class)) return { outcome: "suppressed" };
 const key = `${about}:${sha256(to).slice(0, 16)}`;                     // not sent yet, new address: a new mail
 const mail = await mailSends.getOrCreate(key, () => ({ to, ...render(receipt, order) }));   // unique (key)
-if (mail.sentAt) return { outcome: "sent" };                           // another worker finished since the first check
+if (mail.sentAt) return { outcome: "sent" };                           // a lapsed lease: another run got here first
 await mailer.send(mail, { idempotencyKey: key });
 await mailSends.markSent(key);                                         // one update: set sent_at, drop the body
 ```
