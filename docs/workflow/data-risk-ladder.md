@@ -2,7 +2,7 @@
 
 **Any step that can lose data climbs the ladder, one rung at a time, each rung proven before the next.** A cutover, a datastore move, a restore, a teardown, a migration that drops or rewrites. Losing data is the one failure an agent cannot fix forward.
 
-**An additive migration does not climb it.** A new table, a nullable column, an index built concurrently: it deploys with the code, writers running, no drill. Its lock still counts: while `ALTER TABLE` waits for a long transaction, every later query waits behind it. Set `lock_timeout` **below the live request deadline** and retry with backoff → [lock-safe DDL](../architecture/data-and-scale.md#-lock-safe-ddl--deploy-ordering).
+**An additive migration does not climb it.** A new table or a nullable column deploys with the code, writers running, no drill. Its lock still counts: while `ALTER TABLE` waits for a long transaction, every later query waits behind it. Set `lock_timeout` **below the live request deadline** and retry with backoff. An index on a big table is its own job, which drops an `INVALID` leftover before it retries → [lock-safe DDL](../architecture/data-and-scale.md#-lock-safe-ddl--deploy-ordering).
 
 ## 🪜 The rungs (as of 2026-11)
 

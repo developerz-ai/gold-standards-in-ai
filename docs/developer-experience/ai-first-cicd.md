@@ -85,6 +85,8 @@ Path-filter the pipeline and reuse the **same** affected-detection logic as the 
 ```yaml
 jobs:
   detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs: { api: ${{ steps.f.outputs.api }}, router: ${{ steps.f.outputs.router }} }
     steps:
       - uses: actions/checkout@v7
