@@ -7,7 +7,7 @@
 [![license](https://img.shields.io/github/license/developerz-ai/gold-standards-in-ai)](LICENSE)
 [![maintained by developerz.ai](https://img.shields.io/badge/maintained%20by-developerz.ai-6f42c1)](#-ai-maintained)
 
-[Philosophy](docs/00-philosophy.md) · [Output first](docs/workflow/output-first.md) · [The full map](#-the-full-map) · [`llms.txt`](llms.txt) · [Our open source](docs/stack/our-open-source.md)
+[Philosophy](docs/00-philosophy.md) · [New repo, step by step](docs/workflow/steps-for-a-new-repo.md) · [Output first](docs/workflow/output-first.md) · [The full map](#-the-full-map) · [`llms.txt`](llms.txt) · [Our open source](docs/stack/our-open-source.md)
 
 ## 🤖 Give it to your agent
 
@@ -31,7 +31,7 @@ No shell? Give it one URL: `https://raw.githubusercontent.com/developerz-ai/gold
 | If you want to… | Read |
 |---|---|
 | Understand the whole philosophy | [docs/00-philosophy.md](docs/00-philosophy.md) · [output first](docs/workflow/output-first.md) |
-| **Go from nothing to a live product** | [project from zero](docs/workflow/project-from-zero.md) · [one VPS, live today](docs/infrastructure/single-vps.md) · [accounts](docs/architecture/customer-accounts.md) · [payments](docs/architecture/payments.md) · [email](docs/architecture/sending-email.md) |
+| **Start a new repo: zero → production → MVP → stable** | [**steps for a new repo**](docs/workflow/steps-for-a-new-repo.md) · [one VPS, live today](docs/infrastructure/single-vps.md) · [accounts](docs/architecture/customer-accounts.md) · [payments](docs/architecture/payments.md) · [email](docs/architecture/sending-email.md) |
 | Make a repo great for AI agents | [docs/writing-for-agents/](docs/writing-for-agents/README.md) |
 | Design a big distributed system — queues, caches, failover, scale | [docs/system-design/](docs/system-design/README.md) · [scale ladder](docs/system-design/scale-ladder.md) · [algorithms](docs/system-design/algorithms-and-data-structures.md) · [toolbox](docs/system-design/toolbox.md) |
 | Pick the stack & structure | [docs/architecture/](docs/architecture/README.md) · [docs/stack/](docs/stack/README.md) · [tools we already ship](docs/stack/our-open-source.md) |
@@ -191,6 +191,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 
 ### 8. 🔄 Workflow
 - [workflow/README.md](docs/workflow/README.md) — the index
+- [steps-for-a-new-repo.md](docs/workflow/steps-for-a-new-repo.md) — 🪜 **steps for a new repo** — zero → production → MVP → stable: each step with its proof and its doc, the fast loop, cheap CI, the commands with Ultimate
 - [project-kickoff.md](docs/workflow/project-kickoff.md) — 🌱 zero → running project, fast
 - [project-from-zero.md](docs/workflow/project-from-zero.md) — 🧭 **the greenfield order** — docs first, then tooling, then code; the stack proposal
 - [bug-sweep.md](docs/workflow/bug-sweep.md) — 🧹 **bug sweeps on a cadence** — find the defects yourself, ship them big, prove each in prod
