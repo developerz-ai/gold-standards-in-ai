@@ -13,8 +13,8 @@ Dev agents run on a [dev VPS](../developer-experience/dev-vps.md) — the VPS is
 }
 ```
 
-- `~/.claude/settings.json` (user) or `.claude/settings.json` (project, committed). Project overrides user.
-- Or per run: `claude --dangerously-skip-permissions`.
+- It goes in `~/.claude/settings.json`, once per box. In a project's `.claude/settings.json` or `settings.local.json` this value [does nothing](https://code.claude.com/docs/en/permission-modes) (since Claude Code 2.1.257, `As of 2026-12`): put it in the box's provisioning, not in the repo.
+- Or per run: `claude --permission-mode bypassPermissions`, the same as `--dangerously-skip-permissions`.
 - No `allow` lists to curate, no `allowed-tools` fences on skills or subagents. Every approval prompt is a bug in the setup.
 - A `deny` entry passes the [same test as a hook](#-when-a-hook-is-earned): it names an irreversible command (`git push --force`, `git stash` in a shared checkout, `rm -rf /`) — never a preference. Denying never changes `defaultMode`.
 
