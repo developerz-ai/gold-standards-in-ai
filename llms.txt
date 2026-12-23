@@ -151,6 +151,7 @@ Read 00-philosophy.md first, then only the docs your task needs. With a shell, c
 ## 8. 🔄 Workflow
 
 - [workflow/README.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/README.md): the index
+- [steps-for-a-new-repo.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/steps-for-a-new-repo.md): 🪜 steps for a new repo — zero → production → MVP → stable: each step with its proof and its doc, the fast loop, cheap CI, the commands with Ultimate
 - [project-kickoff.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/project-kickoff.md): 🌱 zero → running project, fast
 - [project-from-zero.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/project-from-zero.md): 🧭 the greenfield order — docs first, then tooling, then code; the stack proposal
 - [bug-sweep.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/workflow/bug-sweep.md): 🧹 bug sweeps on a cadence — find the defects yourself, ship them big, prove each in prod

@@ -1,6 +1,6 @@
 # 🏗️ Project From Zero — docs first, then tooling, then code
 
-The **order** of a greenfield start. What each artifact contains — the spec sections, the scaffold, the `planx` plan — is [project-kickoff.md](project-kickoff.md); this page is the sequence and the stack proposal. Taken from how one org bootstraps its own repos (as of 2026-11: 6 of 8 app repos opened with a spec of 18–26 pages and no code).
+The **order** of a greenfield start. What each artifact contains — the spec sections, the scaffold, the `planx` plan — is [project-kickoff.md](project-kickoff.md); this page is the sequence, why it is that one, and the stack proposal. The runnable list, with commands and on to MVP and stable → [steps-for-a-new-repo.md](steps-for-a-new-repo.md). Taken from how one org bootstraps its own repos (as of 2026-11: 6 of 8 app repos opened with a spec of 18–26 pages and no code).
 
 ## The sequence
 

@@ -4,6 +4,7 @@ How work moves from **idea → plan → issues/milestones → autonomous PRs →
 
 | File | Topic |
 |---|---|
+| [steps-for-a-new-repo.md](steps-for-a-new-repo.md) | 🪜 **Start here with a new repo** — zero → production → MVP → stable, each step with its proof, the fast loop, cheap CI, a block to paste |
 | [project-kickoff.md](project-kickoff.md) | 🌱 Zero → running project, fast — spec, scaffold, the `planx` plan pattern |
 | [project-from-zero.md](project-from-zero.md) | 🧭 The greenfield order — docs first, then tooling, then code; the stack proposal |
 | [bug-sweep.md](bug-sweep.md) | 🧹 Bug sweeps on a cadence — find the defects yourself, ship them big, prove each in prod |
