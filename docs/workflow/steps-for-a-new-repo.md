@@ -61,7 +61,10 @@ Shapes: `api`, `blog`, `content`, `dashboard`, `saas`, `agent`, `realtime`, `off
 First production run, on a box with Docker, Bun and Caddy:
 
 ```bash
-git clone https://github.com/OWNER/REPO.git app && cd app
+# a private repo first needs a read-only key: `ssh-keygen -t ed25519` here, then
+# `gh repo deploy-key add id_ed25519.pub -R OWNER/REPO` where `gh` is signed in
+sudo install -d -o "$USER" /opt/app
+git clone git@github.com:OWNER/REPO.git /opt/app && cd /opt/app
 bun install                      # first: outside an app, `bunx x` fetches somebody else's package
 bunx x env init --production     # writes .env.production: fresh secrets, mode 600, gitignored
 sed -i 's|^APP_URL=.*|APP_URL=https://app.example.com|
@@ -78,12 +81,26 @@ app.example.com {
 }
 ```
 
-Every later deploy takes the image CI built from a green `main`. The path is lowercase; a private one needs `docker login ghcr.io` on the box, once.
+Every later deploy is one command, `deploy-app <commit-sha>`, for the image CI built from a green `main`. The image path is lowercase; a private one needs `docker login ghcr.io` on the box, once.
 
 ```bash
-git pull && sha=$(git rev-parse HEAD)
+#!/usr/bin/env bash
+# /usr/local/bin/deploy-app <commit-sha>   outside the repo: the checkout below must not rewrite a running script
+set -euo pipefail
+sha="${1:-}"; [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "refused: want a full commit sha" >&2; exit 1; }
+cd /opt/app
+exec 9>.git/deploy.lock; flock 9   # two merges close together: one at a time
+git fetch -q origin main
+git merge-base --is-ancestor "$sha" origin/main || { echo "refused: $sha is not on main" >&2; exit 1; }
+live="$(cat .git/deployed 2>/dev/null || true)"   # to go back on purpose: delete this file first
+if [[ -n $live && $live != "$sha" ]] && git merge-base --is-ancestor "$sha" "$live"; then
+  echo "skipped: $live is live and newer"; exit 0
+fi
+git checkout -q --detach "$sha"
+bun install --frozen-lockfile
 bunx x deploy --image "ghcr.io/owner/repo:sha-${sha::7}"
 bunx x deploy verify --url https://app.example.com --build "$sha"   # without --build it waits for the wrong id
+echo "$sha" >.git/deployed
 ```
 
 What to change in the scaffold. The first two go in before the first push:
@@ -95,7 +112,7 @@ What to change in the scaffold. The first two go in before the first push:
 | `TRUSTED_PROXY_HOPS=1` | without it every visitor has the proxy's address: one scanner uses up the rate limit for all, and HSTS is not sent |
 | Full permissions: `"defaultMode": "bypassPermissions"` in **your** `~/.claude/settings.json` | the scaffold lists allowed commands and the rest prompts. In a project's file [that value does nothing](../writing-for-agents/permissions.md#-the-setup) |
 | Add the [backup script](../infrastructure/single-vps.md#-backup-with-a-restore-check): `export COMPOSE_FILE=docker/docker-compose.prod.yml COMPOSE_ENV_FILES=.env.production`, the app's folder for `/opt/app`, its database name for `app`, `CHECK_SQL` counts `x_migrations` | the scaffold ships no backup |
-| Need live updates on one box? Turn on `sync`, as its comment in the Compose file says | it is off there: it needs NATS and a replicator |
+| Need live updates on one box? Turn on `sync`, as its comment in the Compose file says, and add `reverse_proxy /_x/sync 127.0.0.1:3001` to the Caddyfile | it is off there: it needs NATS, a replicator and its own port |
 
 ### 🧰 On your own stack
 
@@ -178,7 +195,7 @@ From here everything lands by PR, and every merge goes live.
 | # | Do | Done when | Detail |
 |---|---|---|---|
 | 1 | **Turn on the ruleset**: PRs only, one required check | a push straight to `main` is refused | [above](#-github-once) |
-| 2 | **A green `main` deploys itself**: CI holds a key that can run one script | a merge's build id is live and nobody typed anything | [one-command key](../infrastructure/single-vps.md#-deploy) · [merge → deploy](../developer-experience/ai-first-cicd.md#6-merge--deploy-without-a-human-bottleneck) |
+| 2 | **A green `main` deploys itself**: after its push, `image.yml` calls the box over SSH with the commit sha | a merge's build id is live and nobody typed anything | `deploy-app` [above](#-with-ultimate), behind a [one-command key](../infrastructure/single-vps.md#-deploy) · [merge → deploy](../developer-experience/ai-first-cicd.md#6-merge--deploy-without-a-human-bottleneck) |
 | 3 | **Plan the milestone in one pass**, from what the live flow taught | every slice runs with no extra context | [`/planx`](../writing-for-agents/workflow-commands.md#-planx--plans-are-files) · [issues](github-issues-milestones.md) |
 | 4 | **An AI reviewer and a maintainer** | a planted bug is caught; an issue gets an answer with you asleep | [reviewer agents](../writing-for-agents/reviewer-agents.md) · [`.dz/`](dz-contract.md) |
 | 5 | **Build in parallel**: disjoint files, big PRs, one gate | `/feature` ends merged and checked live | [hive mind](../ai-agents/hive-mind.md) · [long runs](../ai-agents/long-runs.md) · [done judge](../ai-agents/done-judge.md) |
@@ -237,4 +254,4 @@ Next stage: change `stage 1` to `stage 2`, same block.
 
 **Related:** [project-from-zero.md](project-from-zero.md) — why this order · [output-first.md](output-first.md) · [../00-philosophy.md](../00-philosophy.md)
 
-`As of 2026-12`. **Run on one laptop**, Ultimate 33.1.3: both start blocks, on the default app and on `saas`; the full gate after the moved `docs/` and the three `ci.yml` edits, which pass `actionlint`; build, deploy and verify against `localhost`, the later deploy from an image tagged the way CI tags it, HSTS through Caddy 2.11.9 with a local certificate; the backup script on the scaffold's database, with `age`, `rclone` and the ping stubbed. **Not run:** a public server, a pull from GHCR, the edited `ci.yml` on GitHub, the ruleset call.
+`As of 2026-12`. **Run on one laptop**, Ultimate 33.1.3: both start blocks, on the default app and on `saas`; the full gate after the moved `docs/` and the three `ci.yml` edits, which pass `actionlint`; build, deploy and verify against `localhost`, the later deploy from an image tagged the way CI tags it, `deploy-app`'s checks and refusals with the deploy itself stubbed, HSTS through Caddy 2.11.9 with a local certificate; the backup script on the scaffold's database, with `age`, `rclone` and the ping stubbed. **Not run:** a public server, a pull from GHCR, a deploy started by CI, the edited `ci.yml` on GitHub, the ruleset call.
