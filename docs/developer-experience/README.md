@@ -7,7 +7,7 @@
 | [dx-scripts.md](dx-scripts.md) | 🏃 `bin/setup`, `bin/dev`, `bin/check` — one command each |
 | [inner-loop.md](inner-loop.md) | ⏱️ Scoped checks vs the full gate — the loop the agent actually runs |
 | [dev-vps.md](dev-vps.md) | 🐧 Every dev on a Linux VPS with Claude Code — no OS wars |
-| [codegraph.md](codegraph.md) | 🕸️ A knowledge graph of your code, for agents |
+| [ulsp.md](ulsp.md) | 🕸️ The code graph an agent asks before grep |
 | [linting-ci.md](linting-ci.md) | ✨ Biome · 🔨 Blacksmith CI |
 | [ai-first-cicd.md](ai-first-cicd.md) | 🤖 CI as the agent's feedback channel — one gate, parity, oldest CI toolchain locally, a triage tool for failed legs |
 | [dependency-updates.md](dependency-updates.md) | 📦 Two hands — routine updates wait 14 days, a CVE fix ships now |

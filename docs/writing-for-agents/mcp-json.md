@@ -15,7 +15,7 @@
   "mcpServers": {
     "sentry":   { "type": "http", "url": "https://mcp.sentry.dev/mcp" },
     "linear":   { "type": "http", "url": "https://mcp.linear.app/mcp" },
-    "codegraph":{ "type": "stdio", "command": "codegraph", "args": ["serve", "--mcp"] },
+    "ulsp":     { "type": "stdio", "command": "ulsp", "args": ["serve", "--mcp"] },
     "app-admin": {
       "type": "http",
       "url": "${ADMIN_MCP_URL:-https://mcp.example.com/mcp/admin}",
@@ -53,7 +53,7 @@ Every connected server costs tokens on **every turn** (its tools are listed in t
 | Issue tracker (Linear/Jira) | read the ticket it's implementing, close it on merge |
 | Browser (Playwright / UI debugger) | *see* the UI it just changed |
 | DB gateway | audited read-only SQL against real data → [../ai-agents/tools-and-mcp.md](../ai-agents/tools-and-mcp.md#audited-capability-access-the-gateway-pattern) |
-| [CodeGraph](../developer-experience/codegraph.md) | structural code lookup instead of grep sweeps |
+| [ulsp](../developer-experience/ulsp.md) | the code graph: who calls this, what breaks, instead of grep sweeps |
 | Your own product's admin MCP | operate the thing it builds — dogfooding, and the fastest prod debugging you own |
 
 **Second test — does the work need a server?** MCP earns the slot when the job is **stateful**: a held-open session (live browser/devtools), streaming, an auth handshake (OAuth, SSO session), or a gateway that must hold the credential. Stateless request/response against a tool with a good CLI → **CLI + a skill** instead: zero standing schema cost, and the model already knows the CLI from training.

@@ -61,7 +61,7 @@ Retry the connection with backoff; cache the tool list (HTTP streamable transpor
 | Issue tracker | open/update issues, milestones |
 | **DB gateway** | audited, SSO-gated, read-only DB queries — no credential ever on the client |
 | Secrets broker | fetch a secret at call time, never store it |
-| [CodeGraph](../developer-experience/codegraph.md) | structural code understanding |
+| [ulsp](../developer-experience/ulsp.md) | the code graph: definitions, callers, what a change breaks, which tests cover it |
 
 ### Sentry → close the loop
 With a Sentry MCP server the agent can pull the top production errors, read the stack trace, find the offending code, write a fix + a reproducing test, and open a PR — autonomously. Error monitoring isn't just for dashboards; it's a *work queue* for an agent. Wiring + SDK setup: [../infrastructure/observability.md](../infrastructure/observability.md).

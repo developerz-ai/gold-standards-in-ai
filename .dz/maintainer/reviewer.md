@@ -65,4 +65,4 @@ Never reproduce the slug algorithm in prose or in a one-liner: a copy drifts fro
 - `bin/dev` and `bin/stop` being no-ops: there is no app to run.
 - The `.dz/` directory's own layout (`.dz/onboarding/`, `.dz/briefs/`): the platform owns it.
 - The identity preamble repeated across `.claude/agents/*.md`: the same text in every specialist file is intended.
-- `.codegraph/` and `.mcp.json`: local tooling config.
+- `.mcp.json`: local tooling config.

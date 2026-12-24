@@ -52,7 +52,7 @@ Run from the repo root; each script resolves the repo root itself.
 | `.claude/commands/` | `/feature` — the doc workflow · `/planx` — plan slices |
 | `.claude/skills/` | `verify-change` · `stale-claims` · `plan-slices` |
 | `.dz/` | maintainer bot — `maintainer/maintainer.yml`, `briefs/`, `onboarding/` |
-| `.mcp.json` | MCP servers — `sentry-mcp`, `codegraph`, `developerz` |
+| `.mcp.json` | MCP servers — `sentry-mcp`, `ulsp` |
 | `.env.example` | names only — copy to `.env`; never commit `.env` |
 | `bin/` | the scripts above |
 
