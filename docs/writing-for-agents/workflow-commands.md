@@ -127,8 +127,9 @@ Fetch them with `curl`, so you read the page and not a summary of it.
 3. **Where you are.** Empty folder → `git init`, then workflow/steps-for-a-new-repo.md, stage 1; the repo is private,
    named after the product, on the account `gh` is signed in to. A repo → its CLAUDE.md, its gate, the merged PRs in
    this area. Use the commands you find there; never invent one.
-4. **The brief,** in the format of one-line-asks.md, saved where that page says. Do not wait for a yes. Ask for the
-   human acts now, in one message, and go on with everything else.
+4. **The brief,** in the format of one-line-asks.md, saved where that page says. The stack comes from the repo, or
+   from architecture/tech-stack.md in a new one, not from memory. Do not wait for a yes. Ask for the human acts now,
+   in one message, and go on with everything else.
 5. **Build** on a branch (a new repo's stage 1 goes straight to `main`): the riskiest unknown first, then the one flow through every layer, then the rest.
    Several agents only on disjoint files, and only you touch git.
 6. **Prove it:** the repo's gate, then use it as a person would. A screen → look at screenshots at phone and

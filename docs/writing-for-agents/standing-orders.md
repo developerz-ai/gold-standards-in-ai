@@ -59,7 +59,8 @@ Paste into your agent, once per machine:
 Clone https://github.com/developerz-ai/gold-standards-in-ai with --depth 1 into a temporary folder and open these
 two files there. Copy the blocks word for word; do not retype them from a summary.
 1. docs/writing-for-agents/standing-orders.md, the "Standing orders" block → merge it into ~/.claude/CLAUDE.md.
-   Keep what is there. Where a line of mine says otherwise, mine stays, and you tell me which.
+   Keep what is there. Where a line of mine says otherwise, mine stays, the part of the block that disagrees
+   is left out, and you tell me which.
 2. docs/writing-for-agents/workflow-commands.md, the "/feature for any folder" block → save it as
    ~/.claude/skills/feature/SKILL.md, with every COMMIT replaced by what `git rev-parse HEAD` prints in the clone.
    If that file exists, show me the difference and leave it.
