@@ -15,7 +15,7 @@
   "mcpServers": {
     "sentry":   { "type": "http", "url": "https://mcp.sentry.dev/mcp" },
     "linear":   { "type": "http", "url": "https://mcp.linear.app/mcp" },
-    "ulsp":     { "type": "stdio", "command": "ulsp", "args": ["serve", "--mcp"] },
+    "ulsp":     { "type": "stdio", "command": "sh", "args": ["-c", "command -v ulsp >/dev/null && exec ulsp serve --mcp; exec $(command -v bunx >/dev/null && echo bunx || echo npx -y) @developerz.ai/ulsp@latest serve --mcp"] },
     "app-admin": {
       "type": "http",
       "url": "${ADMIN_MCP_URL:-https://mcp.example.com/mcp/admin}",
@@ -35,6 +35,7 @@
 
 ## Rules
 
+- **An entry must start on a machine that has nothing of it installed.** Whoever opens the repository next has never heard of your tool: a bare binary name is a server that fails for them, with no word of why. Fetch it when it is missing, as the `ulsp` entry does → [ulsp.md](../developer-experience/ulsp.md).
 - **Never inline a secret.** Use `${VAR}` interpolation — the file is committed, the value lives in the shell/`.env`. A token in `.mcp.json` is a token in git history.
 - **`${VAR:-default}` for anything environment-dependent.** Staff URL, region, base URL: default to prod/public, let a dev override to localhost. No fork of the file per box.
 - **Every `${VAR}` you introduce goes in `.env.example`** the same commit, exactly like a runtime env var. An agent that can't tell *which* variable is missing burns a turn guessing.

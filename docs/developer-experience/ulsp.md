@@ -2,7 +2,7 @@
 
 **ulsp** parses a repository into a graph of its symbols and the calls, imports and references between them, keeps it in step with the disk, and answers from it: where is X, what calls X, what breaks if I change X. One static binary, no language server beside it, no telemetry. Every repository commits the entry below.
 
-Repo: <https://github.com/developerz-ai/universal-lsp> · Tools: [mcp.md](https://github.com/developerz-ai/universal-lsp/blob/main/docs/engine/mcp.md) · Commands: [cli.md](https://github.com/developerz-ai/universal-lsp/blob/main/docs/engine/cli.md) · Languages: [languages.md](https://github.com/developerz-ai/universal-lsp/blob/main/docs/plugins/languages.md). This page describes ulsp 1.0 (as of 2026-12).
+Repo: <https://github.com/developerz-ai/universal-lsp> · Tools: [mcp.md](https://github.com/developerz-ai/universal-lsp/blob/main/docs/engine/mcp.md) · Commands: [cli.md](https://github.com/developerz-ai/universal-lsp/blob/main/docs/engine/cli.md) · Languages: [languages.md](https://github.com/developerz-ai/universal-lsp/blob/main/docs/plugins/languages.md). This page describes ulsp 1.1 (as of 2026-12).
 
 ## 🧭 Why a graph before grep
 The more an agent can *cheaply* understand the codebase, the better it builds ([philosophy #2](../00-philosophy.md)).
@@ -13,35 +13,45 @@ The more an agent can *cheaply* understand the codebase, the better it builds ([
 | "Who calls this?" | every line that spells the name | the calls it resolved; the guesses are marked |
 | "What breaks?" | not answered | `impact`: everything downstream, a risk class, the tests to run |
 
-## 📦 Install and keep current
-Pin one exact version; put the line in `bin/setup`, so a fresh clone has it.
-
-```bash
-npm view @developerz.ai/ulsp version     # the current release
-npm i -g @developerz.ai/ulsp@X.Y.Z       # the one you pin; needs Node 18
-ulsp --version
-```
-
-| Without Node | Command |
-|---|---|
-| Linux, macOS | `install.sh` from the [release](https://github.com/developerz-ai/universal-lsp/releases/latest), then `sh install.sh --version vX.Y.Z` — checks the sha256, installs to `~/.local/bin`, no sudo |
-| Update such an install | `ulsp update --version X.Y.Z`; `ulsp update --rollback` undoes it |
-
-- **Bump like any dependency** → [dependency-updates.md](dependency-updates.md). Tool names, arguments, verbs and exit codes are stable within 1.x; the wording of an answer is not — a script reads `--json`.
-- **Network:** only `ulsp update`, `ulsp plugin install` / `update` and the update notice (off until you turn it on) connect. Serving and answering never do.
-
-## 🔌 Commit the server
-[`.mcp.json`](../writing-for-agents/mcp-json.md) at the repo root:
+## 🔌 Commit the server: nobody installs anything
+[`.mcp.json`](../writing-for-agents/mcp-json.md) at the repo root, exactly this:
 
 ```json
 {
   "mcpServers": {
-    "ulsp": { "type": "stdio", "command": "ulsp", "args": ["serve", "--mcp"] }
+    "ulsp": {
+      "type": "stdio",
+      "command": "sh",
+      "args": [
+        "-c",
+        "command -v ulsp >/dev/null && exec ulsp serve --mcp; exec $(command -v bunx >/dev/null && echo bunx || echo npx -y) @developerz.ai/ulsp@latest serve --mcp"
+      ]
+    }
   }
 }
 ```
 
-The entry names no version: the binary on `PATH` is the pinned one, and the version lives in `bin/setup`. No `env`, no key. A specialist in `.claude/agents/` with a `tools:` list needs `mcp__ulsp__explore` and `mcp__ulsp__impact` in it, or it cannot call them.
+It starts the ulsp that is installed, and where there is none it fetches the current one with Bun or npm. Somebody who opens the repository for the first time has nothing to install, to configure or to know.
+
+| Do not commit | Because |
+|---|---|
+| a bare `"command": "ulsp"` | it fails for everyone who has not installed it, and nothing says what it is |
+| `npx …` alone | it hangs without a network, also where ulsp is installed, and npm refuses to run in a project whose `devEngines` names Bun |
+| a version number | nobody comes back to raise it |
+
+It needs a `sh`: on native Windows, Git's on `PATH`. No `env`, no key. A specialist in `.claude/agents/` with a `tools:` list needs `mcp__ulsp__explore` and `mcp__ulsp__impact` in it, or it cannot call them.
+
+## 📦 Install it once, for your own machine
+Worth it when you use it daily: it starts in milliseconds, works offline, and gives you the shell commands.
+
+| | Command |
+|---|---|
+| Linux, macOS | `install.sh` from the [release](https://github.com/developerz-ai/universal-lsp/releases/latest): checks the sha256, installs to `~/.local/bin`, no sudo |
+| With Node | `npm i -g @developerz.ai/ulsp` |
+
+- **It updates itself.** Installed by script, from 1.1 on: once a day a session looks for a release that is a day old, verifies its signature and installs it for the next session. `ulsp update --auto off` turns that off, `--rollback` goes back, `ulsp doctor` says what it did. An npm install is npm's to update. A 1.0 needs one `ulsp update` first.
+- **Pin a version only where a script reads the output** (CI): `npm i -g @developerz.ai/ulsp@X.Y.Z`, bumped like any dependency → [dependency-updates.md](dependency-updates.md). Tool names, arguments, verbs and exit codes are stable within 1.x; the wording of an answer is not, so a script reads `--json`.
+- **Network:** the server and the daemon never connect. A separate process does for the daily update; so do `ulsp update`, `ulsp plugin install` / `update` and the update notice (off until you turn it on). Nothing sends your code anywhere.
 
 | Used from | Index |
 |---|---|
@@ -121,9 +131,9 @@ What holds when [developerz.ai](https://developerz.ai) maintains the repository.
 
 | Who | What |
 |---|---|
-| **The platform provides** | the code graph on its boxes: its own pinned, digest-checked binary, mounted read-only in reviews, scouts and coding runs. You install nothing there and pin nothing for it. Moving that graph to ulsp is in progress, **not live yet**: until it ships, a box answers from the platform's earlier index, whatever your `.mcp.json` says |
-| **The repository commits** | the `ulsp` entry in `.mcp.json`, the pinned install in `bin/setup`, the paragraph above in `CLAUDE.md`. They serve the people and agents that work in a clone |
-| **Setup's pull request** | on a private repository it adds the platform's servers to `.mcp.json` under names you do not use. Until the move ships that includes its earlier code-graph server: keep `ulsp`, drop that one |
+| **The platform provides** | the code graph on its boxes: its own pinned, digest-checked binary, mounted read-only in reviews, scouts and coding runs. You install nothing there and pin nothing for it. It never starts what your `.mcp.json` names |
+| **The repository commits** | the `ulsp` entry in `.mcp.json`, the paragraph above in `CLAUDE.md`. They serve the people and agents that work in a clone |
+| **Setup's pull request** | on a private repository it adds the platform's servers to `.mcp.json` under names you do not use. A repository that still has the earlier code graph gets it replaced by `ulsp` |
 
 | `.dz/` file | Says about the code graph |
 |---|---|

@@ -12,7 +12,7 @@ State `As of 2026-12`. Current version: `gh release view -R developerz-ai/<repo>
 | A goal in, a stack of reviewed PRs out, in TypeScript | [ai-task-master](https://github.com/developerz-ai/ai-task-master) | npm: `@developerz.ai/aitm` |
 | Many AI subscriptions and keys behind one endpoint | [multi-ai-router](https://github.com/developerz-ai/multi-ai-router) | `docker compose up -d` in a clone |
 | Claude Code through that router, one key per person | [claudes](https://github.com/developerz-ai/claudes) | `npm i -g @developerz.ai/claudes` |
-| Code intelligence for 50+ languages: LSP and MCP in one binary | [universal-lsp](https://github.com/developerz-ai/universal-lsp) | `npx -y @developerz.ai/ulsp serve --mcp --no-daemon` |
+| Code intelligence for 50+ languages: LSP and MCP in one binary | [universal-lsp](https://github.com/developerz-ai/universal-lsp) | `npx -y @developerz.ai/ulsp@latest serve --mcp` |
 | Proof that the UI works, from an agent that clicks through it | [ui-debugger-mcp](https://github.com/developerz-ai/ui-debugger-mcp) | `npx @developerz.ai/ui-debugger-mcp@latest init` |
 | Read-only database access, audited, no credential in the agent's hands | [db-mcp-gateway](https://github.com/developerz-ai/db-mcp-gateway) | self-hosted, one Rust binary |
 | A remote shell over MCP | [mcp-ssh](https://github.com/developerz-ai/mcp-ssh) | self-hosted. It runs as root by default: read its security notes before you install |

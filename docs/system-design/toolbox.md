@@ -141,7 +141,7 @@ The local `bin/check --changed` runs only the gates a changed path can affect; C
 | `gitleaks` | secret scan over history (12 projects) | Image pinned by digest, `--redact`. **A real hit is cut from branch history and rotated, never allowlisted** → [../infrastructure/secrets.md](../infrastructure/secrets.md) | 2026-12 |
 | npm trusted publishing (OIDC) | publish with a provenance attestation | No `NPM_TOKEN` except the one-time bootstrap of a never-published package; `id-token: write` on the `publish` job only. A local `npm publish` ships **no provenance**. Pin npm — 11.6.x regressed provenance (`Cannot find module 'sigstore'`); 11.5.2 works | 2026-12 |
 | Dependency cool-down | routine updates wait, CVE fixes ship now | → [../developer-experience/dependency-updates.md](../developer-experience/dependency-updates.md) | 2026-12 |
-| `ulsp` | code graph for agents | One exact version, installed by `bin/setup` → [../developer-experience/ulsp.md](../developer-experience/ulsp.md) | 2026-12 |
+| `ulsp` | code graph for agents | Nothing to install: the `.mcp.json` entry fetches it where it is missing → [../developer-experience/ulsp.md](../developer-experience/ulsp.md) | 2026-12 |
 
 ## 🌐 Backups & networking
 
