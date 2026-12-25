@@ -53,7 +53,7 @@ The agent that can read prod (read-only), query the DB, drive a browser, read th
 | Production truth | error monitor, log/metric queries | read-only tokens |
 | The UI | headless browser MCP | test/staging creds; an AI-debug escape hatch for captcha |
 | Your product itself | your own admin/first-party MCP | scoped tokens, audited writes |
-| The codebase's structure | [CodeGraph](../developer-experience/codegraph.md) | read-only by nature |
+| The codebase's structure | [ulsp](../developer-experience/ulsp.md) | answers from the checkout, no network; its two edit tools write only with `apply: true` |
 | Every external system | a `scripts/<domain>/<verb>.ts` wrapper | mutations plan first and act only on `--apply`; a few verbs act on a bare run — read the exception list before running one to inspect → [ops-scripts](../infrastructure/ops-scripts.md#-plan-by-default-act-on---apply) |
 
 Rules that keep "maximum access" and "no leaked credentials" true at the same time:

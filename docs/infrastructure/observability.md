@@ -26,7 +26,7 @@ Start error reporting before anything that can throw, and let errors surface —
 With a **Sentry MCP server** ([tools & MCP](../ai-agents/tools-and-mcp.md)) an agent can:
 1. List the top unresolved production errors.
 2. Read the stack trace + breadcrumbs.
-3. Locate the code (via [CodeGraph](../developer-experience/codegraph.md) / the stack frames).
+3. Locate the code: the stack trace goes to `trace_to_symbols` of [ulsp](../developer-experience/ulsp.md), which names each frame's function and its callers.
 4. Write a fix **plus a reproducing test**.
 5. Open a PR — reviewed by an [automated AI reviewer](../developer-experience/linting-ci.md) and a human.
 

@@ -127,7 +127,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [developer-experience/README.md](docs/developer-experience/README.md) — the index
 - [dx-scripts.md](docs/developer-experience/dx-scripts.md) — 🏃 `bin/setup`, `bin/dev`, `bin/check`
 - [dev-vps.md](docs/developer-experience/dev-vps.md) — 🐧 every dev on a Linux VPS with Claude Code (no OS wars)
-- [codegraph.md](docs/developer-experience/codegraph.md) — 🕸️ CodeGraph: a knowledge graph of your code for agents
+- [ulsp.md](docs/developer-experience/ulsp.md) — 🕸️ **ulsp**, the code graph an agent asks before grep — install, which question goes to which tool, reading an answer, the `CLAUDE.md` paragraph, in a dz project
 - [inner-loop.md](docs/developer-experience/inner-loop.md) — ⏱️ scoped checks vs the full gate — the loop the agent actually runs
 - [linting-ci.md](docs/developer-experience/linting-ci.md) — ✨ Biome · 🔨 Blacksmith CI
 - [ai-first-cicd.md](docs/developer-experience/ai-first-cicd.md) — 🤖 **AI-first CI/CD** — one gate ≡ CI, parity tests, **the oldest CI compiler locally**, sanitizer symbolizer, gates that aren't tests, a CI triage tool

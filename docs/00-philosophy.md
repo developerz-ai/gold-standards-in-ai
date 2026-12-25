@@ -75,7 +75,7 @@ Two halves of the same principle: **give it the keys, then don't cut it off mid-
 - Wrap every external system in a `scripts/` command the agent can run. [→ DX scripts](developer-experience/dx-scripts.md)
 - Commit a `.mcp.json` so every agent on the repo gets the same reach with zero setup. [→ .mcp.json](writing-for-agents/mcp-json.md)
 - Connect MCP servers for issues, browsers, errors, DB access. [→ tools & MCP](ai-agents/tools-and-mcp.md)
-- Build a [CodeGraph](developer-experience/codegraph.md) index so it knows the codebase structurally.
+- Commit [ulsp](developer-experience/ulsp.md), the code graph, so it knows who calls what before it edits.
 - Run with full permissions, zero prompts; quality lives in `bin/check` + CI, never in approvals — and in a hook only when [a named failure earns it](writing-for-agents/permissions.md#-when-a-hook-is-earned).
 
 Access is gated by *safety in the tools* (read-only DB roles, audited gateways, reviewed PRs), not by withholding capability. **A missing capability is a bug in your setup**, not something to tell the agent to work around.
@@ -114,7 +114,7 @@ A repo is "AI-first" when a fresh agent can, with zero hand-holding:
 1. Read `CLAUDE.md` → know the stack, structure, and exact commands.
 2. Run `bin/setup` → working environment in minutes.
 3. Run `bin/dev` / `bin/check` → boot the stack, run the gate.
-4. Find any symbol via [CodeGraph](developer-experience/codegraph.md) or a predictable file layout.
+4. Find any symbol, and what depends on it, via [ulsp](developer-experience/ulsp.md) or a predictable file layout.
 5. Make a change, run the relevant test, and know it's green.
 6. Run `bin/check`, commit, push, open a PR — CI runs the same gate.
 

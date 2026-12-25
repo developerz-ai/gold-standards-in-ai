@@ -70,9 +70,9 @@ A marker that says only "(truncated)" teaches the model to guess. Name the verb 
 
 | Technique | Why not |
 |---|---|
-| Embedding index over the repo | a code-structure index answers the same questions exactly → [../developer-experience/codegraph.md](../developer-experience/codegraph.md) |
+| Embedding index over the repo | a code graph answers from resolved calls and marks its guesses → [../developer-experience/ulsp.md](../developer-experience/ulsp.md) |
 | Precomputed background summaries | stale on the next commit; declined on evidence |
-| A repo map in every prompt | the code index covers it on demand |
+| A repo map in every prompt | the code graph's `map` gives one on demand |
 | Provider-side context editing as the only path | provider-specific; own-loop pruning stays the base, the provider feature an upgrade |
 
 ## Adopting a row

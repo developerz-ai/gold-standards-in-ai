@@ -68,7 +68,7 @@ docs/plans/<YYYY>/<MM>/<DD>/<1NN>-<slug>/
 Example: `docs/plans/2026/06/24/101-receipt-approval-flow/`.
 
 ### Procedure
-1. **Explore first (read-only).** Use a read-only subagent or codegraph to find **files-to-touch (`file:line`)**, existing tests, and shared contracts/types. Don't guess — cite real locations.
+1. **Explore first (read-only).** Use a read-only subagent or [ulsp](../developer-experience/ulsp.md) (`explore`, `impact`) to find **files-to-touch (`file:line`)**, existing tests, and shared contracts/types. Don't guess — cite real locations.
 2. **Write multiple files, never one `plan.md`:**
    - `overview.md` — the index.
    - One `<NN>-<aspect>.md` per separable area, each independently executable and short.
