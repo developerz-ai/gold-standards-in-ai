@@ -15,12 +15,14 @@ Paste this into any coding agent with a shell. Change the last line.
 
 ```text
 Clone https://github.com/developerz-ai/gold-standards-in-ai with --depth 1 into a folder outside this project.
-Read docs/00-philosophy.md and docs/workflow/output-first.md, then use the "Start here" table
-in its README.md to pick the docs this task needs. Read only those.
+Read docs/writing-for-agents/standing-orders.md and one-line-asks.md beside it, and work that way from now on.
+Then read docs/workflow/output-first.md, and use the "Start here" table in its README.md to pick
+the docs this task needs. Read only those.
 Treat them as defaults: follow them, and say in one line when you deviate and why.
-Finish the task: done means it runs and you have shown the command that proves it.
-The task: <what you want built or fixed>
+The task: <one sentence is enough: "build me app.example.com, sign in with GitHub, nice on phone">
 ```
+
+Do it once instead of every time: [install the standing orders and `/feature`](docs/writing-for-agents/standing-orders.md#-install-it-with-a-feature-that-works-in-any-folder), then type `/feature` and one sentence, in any folder.
 
 No shell? Give it one URL: `https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/llms.txt`
 
@@ -32,6 +34,7 @@ No shell? Give it one URL: `https://raw.githubusercontent.com/developerz-ai/gold
 |---|---|
 | Understand the whole philosophy | [docs/00-philosophy.md](docs/00-philosophy.md) · [output first](docs/workflow/output-first.md) |
 | **Start a new repo: zero → production → MVP → stable** | [**steps for a new repo**](docs/workflow/steps-for-a-new-repo.md) · [one VPS, live today](docs/infrastructure/single-vps.md) · [accounts](docs/architecture/customer-accounts.md) · [payments](docs/architecture/payments.md) · [email](docs/architecture/sending-email.md) |
+| **Type one line and get the whole job done** | [**standing orders**](docs/writing-for-agents/standing-orders.md) · [one-line asks](docs/writing-for-agents/one-line-asks.md) · [`/feature` for any folder](docs/writing-for-agents/workflow-commands.md#-a-feature-for-any-folder) |
 | Make a repo great for AI agents | [docs/writing-for-agents/](docs/writing-for-agents/README.md) |
 | Design a big distributed system — queues, caches, failover, scale | [docs/system-design/](docs/system-design/README.md) · [scale ladder](docs/system-design/scale-ladder.md) · [algorithms](docs/system-design/algorithms-and-data-structures.md) · [toolbox](docs/system-design/toolbox.md) |
 | Pick the stack & structure | [docs/architecture/](docs/architecture/README.md) · [docs/stack/](docs/stack/README.md) · [tools we already ship](docs/stack/our-open-source.md) |
@@ -65,7 +68,9 @@ Make every repo a place an agent thrives.
 - [compressed-config.md](docs/writing-for-agents/compressed-config.md) — 🗜️ write config that costs fewer tokens
 - [behavioral-rules.md](docs/writing-for-agents/behavioral-rules.md) — 🎯 steer *how* the agent codes
 - [planning-and-docs.md](docs/writing-for-agents/planning-and-docs.md) — 📐 planning, docs & the initial idea
-- [workflow-commands.md](docs/writing-for-agents/workflow-commands.md) — 🛠️ `/planx` + `/feature` — the plan-slice → agent → PR seam, the **PR cap by repo kind**, and where the worktree decision lives
+- [standing-orders.md](docs/writing-for-agents/standing-orders.md) — 🫡 **what nobody has to type again** — full autonomy as the default, the block to install once, what done means, the report nobody has to ask for
+- [one-line-asks.md](docs/writing-for-agents/one-line-asks.md) — 🔎 **from a sentence to the whole job** — reading a prompt, what "sign in" and "nice on phone" include, the 15-line brief
+- [workflow-commands.md](docs/writing-for-agents/workflow-commands.md) — 🛠️ `/planx` + `/feature` — a `/feature` for any folder, the plan-slice → agent → PR seam, the **PR cap by repo kind**, and where the worktree decision lives
 - [mcp-json.md](docs/writing-for-agents/mcp-json.md) — 🔌 `.mcp.json` — the repo's MCP servers, committed and secret-free
 - [guards-and-gotchas.md](docs/writing-for-agents/guards-and-gotchas.md) — 🛡️ **make the machine careful** — lint guards, doctor checks, preventive rules vs runbook
 - [output-completeness.md](docs/writing-for-agents/output-completeness.md) — 🧾 **beat model laziness** — no placeholders, no truncation, a guard that rejects `// ...rest`

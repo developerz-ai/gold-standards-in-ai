@@ -107,4 +107,4 @@ Same info, 80% fewer tokens. Rules: lead with the answer · file paths over desc
 | "Can you help with the auth flow?" | "Login returns 500 when email has `+`. Fix in `src/auth/login.ts`." |
 | "Refactor the user model." | "User model is 1200 LOC. Split into `User`, `Profile`, `Preferences`. Tests in `test/models/user/`." |
 
-Lead with the constraint, the file, or the goal. Drop throat-clearing.
+Lead with the constraint, the file, or the goal. Drop throat-clearing. How you like work done goes in [standing orders](standing-orders.md), once, not in every prompt; what a short prompt leaves out is the agent's to fill in → [one-line asks](one-line-asks.md).

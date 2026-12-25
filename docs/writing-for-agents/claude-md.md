@@ -153,7 +153,7 @@ Behavioral instructions shape output style across the whole session:
 - End summary: 1–2 sentences max.
 ```
 
-This alone cuts ~30% of output tokens. Add coding behavior rules too → [behavioral-rules.md](behavioral-rules.md).
+This alone cuts ~30% of output tokens. Add coding behavior rules too → [behavioral-rules.md](behavioral-rules.md). Autonomy, merging and reporting are the owner's, the same in every repo → [standing-orders.md](standing-orders.md), in `~/.claude/CLAUDE.md`.
 
 ## Layered CLAUDE.md (monorepo)
 ```

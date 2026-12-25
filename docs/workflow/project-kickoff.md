@@ -22,7 +22,7 @@ The first artifact is **not code** — it's a tight spec an agent can execute wi
 | Out of scope | What you're explicitly *not* building yet. |
 | Open questions | Unknowns that block a one-way door. Answered → [decision record](decision-records.md). Not blocking → `ASSUMPTION:` and proceed. |
 
-Don't hand-write it. An **`/initial-idea`** slash command turns one paragraph into this spec **plus a milestone list** (the epics / releases). Those milestones become GitHub milestones in [github-issues-milestones.md](github-issues-milestones.md).
+Don't hand-write it, and don't interview the owner for it: an agent fills in what a sentence leaves out → [one-line asks](../writing-for-agents/one-line-asks.md). An **`/initial-idea`** slash command turns one paragraph into this spec **plus a milestone list** (the epics / releases). Those milestones become GitHub milestones in [github-issues-milestones.md](github-issues-milestones.md).
 
 ```
 /initial-idea A tool where teams submit expense receipts, an approver

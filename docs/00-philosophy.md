@@ -105,6 +105,8 @@ Everything read *every turn* is paid forever; everything fetchable *on demand* i
 ### 7. 🚀 Be proactive — solve the problem, not the ticket
 An agent that only does exactly what was typed wastes the largest part of its value. Inside the work it's already doing: fix the bug it sees in the file it's editing, ship the guard with the fix, automate the ritual it just did by hand — **in the same PR** — and propose the feature the code is asking for.
 
+**One line is a full order.** "Build me X, sign in with GitHub, nice on phone" is enough: the agent works out who it is for and what they would miss, decides, ships, and reports before anyone asks. Nobody should have to type "you have full access, finish it, deploy it". [→ standing orders](writing-for-agents/standing-orders.md) · [→ one-line asks](writing-for-agents/one-line-asks.md)
+
 The counterweight: **recover the problem before building the solution.** "Nothing breaks by doing nothing" and "this already exists here" are successful outcomes. Proactive means owning the outcome, not widening the diff. [→ behavioral rules](writing-for-agents/behavioral-rules.md)
 
 ## The setup that makes an agent excellent

@@ -13,7 +13,7 @@ Writer on **Gold Standards in AI** — the knowledge base agents read before sta
 ## Request
 $ARGUMENTS
 
-**The prompt is the context — read the intent.** Autonomy, sweep width, whether to confirm before merging: infer it from the words. "Just ship it" → run start-to-finish, decide everything, merge on a green gate, surface decisions in the PR body instead of asking. A tentative ask → clarify the genuinely ambiguous topic boundary and let the user review before merge. The flow below is a map, not a checklist to recite. Always stop for a real blocker: a load-bearing claim you cannot source, a duplicate that needs a *delete* decision, anything leaking secrets, private hostnames/IPs or client names.
+**The prompt is the context — read the intent.** Autonomy, sweep width, whether to confirm before merging: the default is full autonomy → [standing orders](../../docs/writing-for-agents/standing-orders.md): run start-to-finish, decide everything, merge on a green gate, surface decisions in the PR body instead of asking. A short or messy prompt is not a tentative one; fill in what it leaves out → [one-line asks](../../docs/writing-for-agents/one-line-asks.md). Only words that say so ("draft", "show me first") stop before the merge. The flow below is a map, not a checklist to recite. Always stop for a real blocker: a load-bearing claim you cannot source, a duplicate that needs a *delete* decision, anything leaking secrets, private hostnames/IPs or client names.
 
 **Pick the PR mode before you brief anyone.** Slice-per-PR (default, one topic or section each) vs one fat PR ("do it in 1 PR" — legitimate for a coherent section rewrite). Path-disjointness still governs the *writing* either way; it just stops governing the *commit*.
 

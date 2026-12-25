@@ -245,10 +245,11 @@ Follow docs/workflow/steps-for-a-new-repo.md, stage 1, in order. Open a linked d
 Every row ends with its "Done when" shown by a command or a URL. Never start a row on a red one.
 Decide two-way doors yourself and note why in one line. Ask only for a key, a domain or money.
 Stop when the stage 1 exit is true, and show the proof.
-The product: <who it is for, the one thing they do, the number that says it works>
+Read docs/writing-for-agents/one-line-asks.md for what the line below leaves out, and fill it in yourself.
+The product: <one sentence>
 ```
 
-Next stage: change `stage 1` to `stage 2`, same block.
+Next stage: change `stage 1` to `stage 2`, same block. Tired of pasting it → [`/feature` for any folder](../writing-for-agents/workflow-commands.md#-a-feature-for-any-folder).
 
 ---
 

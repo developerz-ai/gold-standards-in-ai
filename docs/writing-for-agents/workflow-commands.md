@@ -99,7 +99,51 @@ last_updated: 2026-07-21
 8. **Deploy + watch** — confirm the roll landed with a live probe, not a bundle grep.
 9. **Close** — verify auto-closes fired and close the parent by hand, or set `status.yml` to `complete`. Re-check the original symptom in prod.
 
-**Read autonomy from the prompt.** "Just ship it" → run start-to-finish, decide everything, surface decisions in the PR body. Tentative ask → clarify the genuinely ambiguous, stop before merge. Risk changes the proof, not who decides: auth work → a cross-tenant test and [two reviewers](reviewer-agents.md#high-stakes-two-independent-reviewers); data → the [ladder](../workflow/data-risk-ladder.md). Stop only for [the acts that stay human](../00-philosophy.md#who-this-is-for-ai-writes-100-of-the-code).
+**Full autonomy is the default; a short prompt is not a tentative one.** Run start-to-finish, decide everything, surface decisions in the PR body → [standing orders](standing-orders.md). What the prompt leaves out, fill in → [one-line asks](one-line-asks.md). Only words that say so ("draft", "show me first", "don't merge") stop it before the merge. Risk changes the proof, not who decides: auth work → a cross-tenant test and [two reviewers](reviewer-agents.md#high-stakes-two-independent-reviewers); data → the [ladder](../workflow/data-risk-ladder.md). Stop only for [the acts that stay human](../00-philosophy.md#who-this-is-for-ai-writes-100-of-the-code).
+
+## 🧳 A `/feature` for any folder
+
+For a repo that has no `/feature` yet, and for an empty folder. It names no build command: it reads the repo's own. Save as `~/.claude/skills/feature/SKILL.md`; the install prompt that does it → [standing orders](standing-orders.md#-install-it-with-a-feature-that-works-in-any-folder).
+
+```markdown
+---
+name: feature
+description: Build and ship one piece of work end to end, in any folder, from a one-line ask. Use when the user types /feature.
+argument-hint: [what you want]
+---
+
+# /feature
+
+The ask: $ARGUMENTS
+
+Pages below live under https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/COMMIT/docs/
+Fetch them with `curl`, so you read the page and not a summary of it.
+
+1. **This repo's own flow wins.** `.claude/commands/feature.md` or `.claude/skills/feature/SKILL.md` exists here →
+   follow it, and use the steps below only where it is silent.
+2. **How to work:** read writing-for-agents/standing-orders.md and writing-for-agents/one-line-asks.md. Need more →
+   the list of every page is https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/COMMIT/llms.txt.
+   Open only the ones this work touches, from the address above, not from `main`.
+3. **Where you are.** Empty folder → `git init`, then workflow/steps-for-a-new-repo.md, stage 1; the repo is private,
+   named after the product, on the account `gh` is signed in to. A repo → its CLAUDE.md, its gate, the merged PRs in
+   this area. Use the commands you find there; never invent one.
+4. **The brief,** in the format of one-line-asks.md, saved where that page says. The stack comes from the repo, or
+   from architecture/tech-stack.md in a new one, not from memory. Do not wait for a yes. Ask for the human acts now,
+   in one message, and go on with everything else.
+5. **Build** on a branch (a new repo's stage 1 goes straight to `main`): the riskiest unknown first, then the one flow through every layer, then the rest.
+   Several agents only on disjoint files, and only you touch git.
+6. **Prove it:** the repo's gate, then use it as a person would. A screen → look at screenshots at phone and
+   desktop width.
+7. **One fresh reviewer** over the diff: bugs, what the brief promised and the diff lacks, code nobody needs. Fix it.
+8. **Land it:** PR, green checks, merge, release, deploy, then check the live build id and run the flow there.
+9. **Close** issues and branches. End with the report block from standing-orders.md.
+```
+
+| Know | Because |
+|---|---|
+| Step 1 is not optional | a personal skill [runs instead of a project's](https://code.claude.com/docs/en/skills#where-skills-live) with the same name (`As of 2026-12`): without it, yours hides the repo's better one |
+| `COMMIT` is a commit id, filled in at install, never `main` | an agent with full permissions acts on what it reads: [a page it fetches is pinned](../ai-agents/untrusted-input.md) |
+| Once a repo has its own commands, write its own `/feature` | the general one looks up every time what the repo's own already knows |
 
 ## 🔗 The seam — one continuous line
 
