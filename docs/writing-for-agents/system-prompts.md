@@ -59,6 +59,8 @@ Not done: - which currency rounds the totals? options: banker's (recommended, ma
 | "First change" comes from the classification that already marks work as begun | a second list of read-only commands drifts from the first |
 | The tool stays in the block and is **refused**, never removed (below) | the tool block is part of the cached prefix |
 
+**The owner's [standing orders](standing-orders.md) beat this table.** "Decide yourself" in their instructions leaves only the [acts that stay human](standing-orders.md#-stop-only-for-these) to ask about, interactive or headless; a worker still only reports the gap. The table is for a tool whose user has said nothing.
+
 **A rule written for one mode names its mode.** lol shipped an unconditional "after the first change, decide" line; the headless prompt read it too, and the headless stop silently became a guess. The fix is two words ("In the REPL, …") and two layers of test per mode: the mechanism with a scripted model, and the prompt with a real one (a scripted `ask` proves nothing about whether the prompt leads a model to ask):
 
 ```ts

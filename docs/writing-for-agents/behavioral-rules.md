@@ -5,7 +5,7 @@ Response rules shape how the agent *talks*. Behavioral rules shape how it *codes
 ## The four failure modes
 | Failure | Looks like | Counter-rule |
 |---|---|---|
-| Silent assumptions | picks one reading of an ambiguous request, runs | Think before coding |
+| Silent assumptions | picks one reading of an ambiguous request, runs, never says which | Think before coding |
 | Overengineering | 1000 lines + strategy patterns where 100 would do | Simplicity first |
 | Drive-by edits | reformats quotes, adds type hints orthogonal to the task | Surgical changes |
 | Vague execution | "I'll review and improve the code" — no done-condition | Goal-driven execution |
@@ -16,9 +16,10 @@ Response rules shape how the agent *talks*. Behavioral rules shape how it *codes
 
 ### Think before coding
 - State assumptions explicitly. Uncertain → check (code, docs, a quick experiment); still ambiguous → pick the most defensible reading, state it, proceed.
-- Multiple interpretations → present them, don't pick silently.
+- Multiple interpretations → take the best one, name the one you dropped in a line. Never hand back a menu.
 - Simpler approach exists → say so.
-- Confused → stop guessing. Name what's unclear, resolve it from evidence; ask only when the answer is a genuine product decision.
+- Confused → stop guessing. Name what's unclear, resolve it from evidence; ask only for money, the last copy of data,
+  a key in use, or access only the owner can grant.
 
 ### Simplicity first
 - Minimum code that solves the stated problem. Nothing speculative.
@@ -126,5 +127,7 @@ Pass 2 never deletes a failing test to go green, never touches files outside the
 | Typo, one-liner | Just do it |
 | New function, bug fix | Success criteria + surgical diff |
 | Feature, refactor, migration | Full: surface assumptions → plan with verification → tests first |
+
+How the *owner* wants work run (decide, merge, deploy, report) is a separate block, once per machine → [standing-orders.md](standing-orders.md).
 
 Put these in `CLAUDE.md` (always on, ~30 lines ≈ cheap insurance every session). Compress before pasting — [compressed-config.md](compressed-config.md).
