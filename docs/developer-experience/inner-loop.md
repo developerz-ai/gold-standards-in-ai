@@ -8,7 +8,7 @@ The agent runs checks **dozens of times per task**. If the only gate you expose 
 |---|---|---|---|---|
 | **Tightest** | `bun run check:files <paths>` | only the files you edited: formatter + every path-scoped guard | < 3s | after each edit |
 | **Scoped** | `typecheck:changed` · `test:changed` | only the workspaces your diff touches | < 30s | after a slice compiles |
-| **Full gate** | `bin/check` / `bun run verify` | every workspace + every compiled language — the CI mirror | minutes | **once**, before push, in the **background** |
+| **Full gate** | `bin/check` / `bun run verify` | every workspace + every compiled language — the CI mirror | minutes | **once**, before push, in the **background**; CI's job alone where [it is slower than CI](#-from-push-to-verdict) |
 
 State the anti-rule explicitly, because the agent's instinct is to reach for the biggest hammer:
 
@@ -24,7 +24,8 @@ Diff the working tree against the merge base and map changed files → workspace
 
 ```ts
 // scripts/dev/affected.ts — used by typecheck:changed, test:changed, and CI
-const files = await git(`diff --name-only origin/main...`);
+// quotePath off: a quoted non-ASCII path maps to no workspace and its tests are skipped
+const files = await git(`-c core.quotePath=false diff --name-only origin/main...`);
 const workspaces = files.map(toWorkspace).filter(Boolean);
 ```
 
@@ -88,7 +89,7 @@ Preflight is not the full gate: it skips integration, whole-tree guards and the 
 |---|---|
 | Scoped typecheck **before** the push | the first failure of 8 of 17 red runs was a type error, told 83–111 s after the push |
 | The wait command ends at the **first** red part, not when the aggregator reports. A skipped leg is not red | known at 2.4 min, told at 7.3 |
-| A push needs the scoped check, never the full local gate. CI is that gate | 17–47 min per push in one repo |
+| Where the local full gate is slower than CI, push on the scoped check and let CI be the full gate | 17–47 min per push in one repo |
 | Every wait has a deadline and stops on an error answer | a loop waited 27 min for data in a file that held an API error |
 | Rerun a red test **once**. Red twice is a bug: read it | a "flaky" test on `main` failed twice; it was a real tie in the test, and releases waited on it |
 

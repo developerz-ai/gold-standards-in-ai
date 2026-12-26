@@ -283,7 +283,7 @@ Each looked like a saving. Read this before trying one again (As of 2026-12-25, 
 |---|---|---|
 | Expensive jobs wait for a green lint | 2–7% of PR runs were red; every green one waits about 1 min longer | start them together; on a red lint **cancel** the run. Green runs lose nothing |
 | Split a sharded job so its first half fails sooner | red told 54 s sooner, green 37 s slower and dearer: the second half waits for the slowest shard. Pays at ~30% red, ours were ~5% | one step, cheapest checks first |
-| Twice the cores for the same price | 5m35 → 3m20, but 12 → 14–16 billing min: each job rounds up at the double price | double only when the job lands under the next whole minute, or say you are buying speed |
+| Twice the cores for the same price | 5m35 → 3m20, but 12 → 14–16 billing min: each job rounds up at the double price | compare rounded minutes × price: here the bigger runner breaks even at 3 billed minutes, not 4. Above that, say you are buying speed |
 | Affected-only tests behind a hub package | the hub was 53% of the work: ~5% saved (estimate) | split the hub first |
 | Downsize a runner from an old benchmark | the note said +14 s; three fresh runs said +30 to +68 s | three samples, this week's |
 | Parallel cases inside one bats file | 221 s against 84–119 s: the runner polls for a slot with `sleep 1` | split the file |

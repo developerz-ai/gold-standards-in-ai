@@ -272,10 +272,13 @@ export GOMAXPROCS=4 RAYON_NUM_THREADS=4     # locally only; Go and Rust tools ot
 
 ```bash
 #!/usr/bin/env bash
-# run1 <command...>   One heavy command per machine, low priority, 30 min limit.
+# run1 <command...>   One heavy command per user and machine, low priority, 30 min limit.
+# The lock sits in the user's own directory: a fixed name in /tmp is anyone's to take first.
+# -w/-E: after an hour in line it gives up with 75 (did not run), never waits forever.
 # -o: a daemon the command starts must not inherit the lock and hold it for days.
 set -euo pipefail
-exec flock -o "/tmp/run1-$(id -u).lock" nice -n 10 ionice -c2 -n7 timeout -k 20 1800 "$@"
+mkdir -p "$HOME/.cache"
+exec flock -w 3600 -E 75 -o "$HOME/.cache/run1.lock" nice -n 10 ionice -c2 -n7 timeout -k 20 1800 "$@"
 ```
 
 Behind it an agent runs only its changed files' tests. The full suite is CI's.
