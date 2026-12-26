@@ -22,7 +22,7 @@ Ordered by measured size where a number exists. Each row is a mechanism, not a r
 
 | # | Mechanism | Measured | Fix |
 |---|---|---|---|
-| 1 | **Merge-main commits re-run the full PR pipeline.** A "branch must be up to date" rule forces a merge of `main` into every open PR after each merge; the commit changes nothing the PR owns | 358 of 1,098 PR runs (33%), ~40,000 billing min/week | a [merge queue](#-merge-main-reruns-and-merge-queues) |
+| 1 | **Merge-main commits re-run the full PR pipeline.** A "branch must be up to date" rule forces a merge of `main` into every open PR after each merge; the commit changes nothing the PR owns | 358 of 1,098 PR runs (33%), ~40,000 billing min/week; 43% a month later | a [merge queue](#-merge-main-reruns-and-merge-queues) |
 | 2 | **Oversized runners.** Lint and typecheck on 4 vCPU finished in ~1 min while the critical path was 5+ min | moved to 2 vCPU: same wall-clock, ~2,900 billing min/week saved | [size by the real constraint](#-runners--size-by-the-real-constraint) |
 | 3 | **A single-threaded tool on a big runner.** A linter documented as per-core parallel ran one file at a time | an 8-vCPU runner sat on one core for 8 min | read utilization before buying cores |
 | 4 | **Expensive OS matrix on every PR** — macOS, Windows, sanitizer builds | one repo: 17 → 9 jobs per PR | [full matrix on `main`, tags and weekly](#-matrices) |
@@ -194,6 +194,11 @@ With several gated jobs, require one aggregator instead of each job: one check c
 |---|---|
 | Name the skippable paths; never skip by extension | a docs site *is* markdown → [the markdown trap](smart-builds.md#the-markdown-trap) |
 | Check what the tests read before a docs-only skip | a test that reads `docs/` or the README makes "docs-only" a code change |
+| Match with `grep … <<< "$files"`, never `echo "$files" \| grep -q` | under `pipefail`, `grep -q` exits at the first hit, the writer dies (141) and a hit reads as none: 5 times in 5 on a 20,000-path list |
+| A filter that names paths to **run** on reads `git -c core.quotePath=false diff` | git quotes a non-ASCII path, it matches nothing, the job skips |
+| Compare a shared file (`package.json`, the workflow) without the parts the job never reads | those two files started 46% of one 10-minute C++ job's runs |
+| A test that lists a directory always runs | it fails on files it never names, so affected-only selection skips it. Always running all of them cost 2 s |
+| Replay a new selector against past red runs before trusting it | one caught 15 of 16; the miss exposed the row above |
 | One detector, shared with the local gate | CI and `:changed` disagree → [smart-builds](smart-builds.md#1-one-detector-three-consumers) |
 | Every job except `ci-ok` is in `ci-ok.needs`, asserted by a test that parses the workflow | a new job fails and the one required check stays green |
 | **Observe it red**: break the `changes` step on a throwaway PR and assert **both** results | the gated jobs skip instead of run, **or** they run and `ci-ok` still reports success |
@@ -231,6 +236,8 @@ The floor is not optional. One library's PR runs dropped its minimum supported r
 | Rule | Shape |
 |---|---|
 | The ecosystem's own cache first | the `setup-*` action's built-in cache, `Swatinem/rust-cache`, `type=gha` for Docker layers |
+| Time the restore against a cold install | Bun: 13–22 s to restore, 1.2 s to install. No cache is the fast one |
+| Look a cached verdict up by its ref, never "the newest N" | `main`'s 101 verdicts sat behind 1,200 newer ones: a three-file PR ran 71 jobs, then 4 |
 | Restore everywhere, save on the default branch only | → [linting-ci](linting-ci.md#-four-measured-techniques) |
 | Keys and layers | → [smart-builds](smart-builds.md#4-cache-everything-that-didnt-change) |
 | `timeout-minutes` on **every** job, ~3× its normal time | the default is 6 hours; one hung job on a paid 8-vCPU runner bills all of them |
@@ -265,6 +272,37 @@ A "require branches to be up to date" rule turns every merge into a full re-run 
 | **Merge queue** | one run per merge, on the exact merge result | same guarantee as the rule, without the re-runs |
 
 The queue is the direction, not yet a measured result here (As of 2026-11-28). It needs `merge_group:` in the workflow's triggers, and the required check must run there. Until it is on, the cheap half is free: never merge `main` into a PR "to refresh it" — only when the merge gate asks.
+
+**"Skip the re-run when `main` moved elsewhere" is not the way out.** Replayed on two monorepos it fits 9–17% of merges; in one of them half of all merges reach every package.
+
+## 🧪 Measured and rejected
+
+Each looked like a saving. Read this before trying one again (As of 2026-12-25, our own repos).
+
+| Idea | Measured | Do instead |
+|---|---|---|
+| Expensive jobs wait for a green lint | 2–7% of PR runs were red; every green one waits about 1 min longer | start them together; on a red lint **cancel** the run. Green runs lose nothing |
+| Split a sharded job so its first half fails sooner | red told 54 s sooner, green 37 s slower and dearer: the second half waits for the slowest shard. Pays at ~30% red, ours were ~5% | one step, cheapest checks first |
+| Twice the cores for the same price | 5m35 → 3m20, but 12 → 14–16 billing min: each job rounds up at the double price | double only when the job lands under the next whole minute, or say you are buying speed |
+| Affected-only tests behind a hub package | the hub was 53% of the work: ~5% saved (estimate) | split the hub first |
+| Downsize a runner from an old benchmark | the note said +14 s; three fresh runs said +30 to +68 s | three samples, this week's |
+| Parallel cases inside one bats file | 221 s against 84–119 s: the runner polls for a slot with `sleep 1` | split the file |
+| A decide job that saves one small job | it bills its own full minute | decide in a step, or in a job with spare seconds in its minute |
+
+What did pay, beside the rows above: a linter that reads only the PR's files (53–88 s → 3–5 s; the file that pins its version triggers a full run), and an expensive diagnostic flag only on the rerun of a failed lane (Valgrind origins: 493 s → 194 s, same tests).
+
+## 📏 Measure without fooling yourself
+
+| Trap | Seen | Rule |
+|---|---|---|
+| The runs API caps a filtered `total_count` near 2,500 | a repo with at least 9,455 runs a week read as 2,523 | count per half day and add up; a window at the cap is still short |
+| A stale checkout | sizes and workflows days old; two "problems" were already fixed | `git fetch`, read `origin/main` |
+| Yesterday's bill holds runs from before the last CI change | a saving claimed twice | compare only runs after it |
+| Timing on a shared dev box | the same check: 5–20 s quiet, 27–54 s at load 25 | CI step times |
+| The wrong job | on 13 of 19 PR heads the last check was code scanning, not tests | find what ends **last**, then speed that up |
+| A scan of `origin/main..HEAD` on a push to `main` | the range is empty: green, and nothing was read | `github.event.before..HEAD` |
+
+Write the real number in the PR, also when it is smaller than hoped, and revert a change that measures worse.
 
 ## ✅ Checklist
 
