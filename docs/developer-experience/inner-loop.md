@@ -15,8 +15,11 @@ State the anti-rule explicitly, because the agent's instinct is to reach for the
 ```markdown
 Prefer the scoped, separate commands. Do NOT reflexively run `bun run verify` —
 it typechecks + tests all workspaces AND compiles the Rust services. Run it once,
-right before pushing, in the background.
+right before pushing, in the background. (Local gate slower than CI? Drop this
+sentence and write: push on the scoped checks, CI runs the full gate.)
 ```
+
+Below, "the full gate, once" is that one run, wherever the repo has it: local, or CI's where [CI is faster](#-from-push-to-verdict).
 
 ## How "changed" is computed
 
@@ -25,7 +28,12 @@ Diff the working tree against the merge base and map changed files → workspace
 ```ts
 // scripts/dev/affected.ts — used by typecheck:changed, test:changed, and CI
 // quotePath off: a quoted non-ASCII path maps to no workspace and its tests are skipped
-const files = await git(`-c core.quotePath=false diff --name-only origin/main...`);
+// one revision, not `origin/main...`: that compares with HEAD and misses uncommitted edits
+const base = await git("merge-base origin/main HEAD");
+const files = [
+  ...(await git(`-c core.quotePath=false diff --name-only ${base}`)),
+  ...(await git("-c core.quotePath=false ls-files --others --exclude-standard")), // new files
+];
 const workspaces = files.map(toWorkspace).filter(Boolean);
 ```
 
