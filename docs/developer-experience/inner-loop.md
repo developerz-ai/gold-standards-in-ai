@@ -19,8 +19,6 @@ right before pushing, in the background. (Local gate slower than CI? Drop this
 sentence and write: push on the scoped checks, CI runs the full gate.)
 ```
 
-Below, "the full gate, once" is that one run, wherever the repo has it: local, or CI's where [CI is faster](#-from-push-to-verdict).
-
 ## How "changed" is computed
 
 Diff the working tree against the merge base and map changed files → workspaces, with one shared helper — the **local twin of CI's `detect` job**:
@@ -49,7 +47,7 @@ A TS-only change must never trigger a Rust compile, and vice versa. That single 
 - A break only an **integration** test covers won't show — run those explicitly for what you touched.
 - A break in the compiled languages won't show unless their files changed.
 
-That's an acceptable trade *because* the full gate runs before push. Undocumented, it's a trap.
+That's an acceptable trade *because* the full gate still runs before merge: locally before push, or in CI where [CI is the faster gate](#-from-push-to-verdict). Undocumented, it's a trap.
 
 ## 🚨 Scoped ≠ safe when agents share the checkout
 
@@ -62,7 +60,7 @@ bun run check:files apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts
 bun test apps/api/test/unit/foo.test.ts
 ```
 
-Concurrency 1 per agent; the repo-wide gate belongs to the coordinator, once, at the end.
+Concurrency 1 per agent; the repo-wide gate runs once, at the end: the coordinator's, or CI's where CI is the faster gate.
 
 ## ✅ Preflight — one command before "done"
 
@@ -87,7 +85,7 @@ bun run preflight apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts --js
 | `--json` — one document, one line per step on stderr | the coordinator greps prose |
 | Plan is a pure function of the diff (`preflight-plan.ts`), runner separate | the step list can't be unit-tested |
 
-Preflight is not the full gate: it skips integration, whole-tree guards and the untouched units — N workers each scanning the whole tree at once is the [contention above](#-scoped--safe-when-agents-share-the-checkout). The coordinator still runs `bin/check` once at the end → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
+Preflight is not the full gate: it skips integration, whole-tree guards and the untouched units — N workers each scanning the whole tree at once is the [contention above](#-scoped--safe-when-agents-share-the-checkout). The full gate still runs once at the end, by the coordinator or in CI where CI is the faster gate → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
 
 ## ⚡ From push to verdict
 
