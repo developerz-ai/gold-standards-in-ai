@@ -91,7 +91,7 @@ Same rule for waiting on **state**: assert the observable value (`client.status 
 
 If a test needs `sleep`, the code under test is missing a seam. Fix the seam, not the test.
 
-**Two stamps can be equal.** A test that needs B *after* A, on columns kept to the millisecond, ties on a fast runner: green on 15 of 15 local runs, red twice on `main`. Set both stamps in the test, or let the database clock pass A before B is written. To prove the cause, force the tie and see the same line fail.
+**Two stamps can be equal.** A test that needs B *after* A, on columns kept to the millisecond, ties on a fast runner: green on 15 of 15 local runs, red twice on `main`. Give both rows explicit stamps. Letting the clock pass A before B is written works only for a source that moves between writes (`clock_timestamp()`): `now()` stands still for a whole transaction. To prove the cause, force the tie and see the same line fail.
 
 **A product timeout is a wait too.** A test that proves "gives up after 30 s" takes 30 s, unless the limit is a parameter whose default is 30 s. In one suite, tests of 2 s or more were 62% of all test time: start there.
 

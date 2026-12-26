@@ -8,14 +8,15 @@ The agent runs checks **dozens of times per task**. If the only gate you expose 
 |---|---|---|---|---|
 | **Tightest** | `bun run check:files <paths>` | only the files you edited: formatter + every path-scoped guard | < 3s | after each edit |
 | **Scoped** | `typecheck:changed` · `test:changed` | only the workspaces your diff touches | < 30s | after a slice compiles |
-| **Full gate** | `bin/check` / `bun run verify` | every workspace + every compiled language — the CI mirror | minutes | **once**, before push, in the **background** |
+| **Full gate** | `bin/check` / `bun run verify` | every workspace + every compiled language — the CI mirror | minutes | **once**, before push, in the **background**; CI's job alone where [it is slower than CI](#-from-push-to-verdict) |
 
 State the anti-rule explicitly, because the agent's instinct is to reach for the biggest hammer:
 
 ```markdown
 Prefer the scoped, separate commands. Do NOT reflexively run `bun run verify` —
 it typechecks + tests all workspaces AND compiles the Rust services. Run it once,
-right before pushing, in the background.
+right before pushing, in the background. (Local gate slower than CI? Drop this
+sentence and write: push on the scoped checks, CI runs the full gate.)
 ```
 
 ## How "changed" is computed
@@ -24,7 +25,13 @@ Diff the working tree against the merge base and map changed files → workspace
 
 ```ts
 // scripts/dev/affected.ts — used by typecheck:changed, test:changed, and CI
-const files = await git(`diff --name-only origin/main...`);
+// quotePath off: a quoted non-ASCII path maps to no workspace and its tests are skipped
+// one revision, not `origin/main...`: that compares with HEAD and misses uncommitted edits
+const base = await git("merge-base origin/main HEAD");
+const files = [
+  ...(await git(`-c core.quotePath=false diff --name-only ${base}`)),
+  ...(await git("-c core.quotePath=false ls-files --others --exclude-standard")), // new files
+];
 const workspaces = files.map(toWorkspace).filter(Boolean);
 ```
 
@@ -40,7 +47,7 @@ A TS-only change must never trigger a Rust compile, and vice versa. That single 
 - A break only an **integration** test covers won't show — run those explicitly for what you touched.
 - A break in the compiled languages won't show unless their files changed.
 
-That's an acceptable trade *because* the full gate runs before push. Undocumented, it's a trap.
+That's an acceptable trade *because* the full gate still runs before merge: locally before push, or in CI where [CI is the faster gate](#-from-push-to-verdict). Undocumented, it's a trap.
 
 ## 🚨 Scoped ≠ safe when agents share the checkout
 
@@ -53,7 +60,7 @@ bun run check:files apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts
 bun test apps/api/test/unit/foo.test.ts
 ```
 
-Concurrency 1 per agent; the repo-wide gate belongs to the coordinator, once, at the end.
+Concurrency 1 per agent; the repo-wide gate runs once, at the end: the coordinator's, or CI's where CI is the faster gate.
 
 ## ✅ Preflight — one command before "done"
 
@@ -78,7 +85,7 @@ bun run preflight apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts --js
 | `--json` — one document, one line per step on stderr | the coordinator greps prose |
 | Plan is a pure function of the diff (`preflight-plan.ts`), runner separate | the step list can't be unit-tested |
 
-Preflight is not the full gate: it skips integration, whole-tree guards and the untouched units — N workers each scanning the whole tree at once is the [contention above](#-scoped--safe-when-agents-share-the-checkout). The coordinator still runs `bin/check` once at the end → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
+Preflight is not the full gate: it skips integration, whole-tree guards and the untouched units — N workers each scanning the whole tree at once is the [contention above](#-scoped--safe-when-agents-share-the-checkout). The full gate still runs once at the end, by the coordinator or in CI where CI is the faster gate → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
 
 ## ⚡ From push to verdict
 
@@ -88,7 +95,7 @@ Preflight is not the full gate: it skips integration, whole-tree guards and the 
 |---|---|
 | Scoped typecheck **before** the push | the first failure of 8 of 17 red runs was a type error, told 83–111 s after the push |
 | The wait command ends at the **first** red part, not when the aggregator reports. A skipped leg is not red | known at 2.4 min, told at 7.3 |
-| A push needs the scoped check, never the full local gate. CI is that gate | 17–47 min per push in one repo |
+| Where the local full gate is slower than CI, push on the scoped check and let CI be the full gate | 17–47 min per push in one repo |
 | Every wait has a deadline and stops on an error answer | a loop waited 27 min for data in a file that held an API error |
 | Rerun a red test **once**. Red twice is a bug: read it | a "flaky" test on `main` failed twice; it was a real tie in the test, and releases waited on it |
 
