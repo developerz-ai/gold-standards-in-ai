@@ -11,6 +11,7 @@ As of 2026-11 every script here ran on Linux 7.0 with bash 5.2, util-linux 2.39 
 | Measured | On | Result |
 |---|---|---|
 | 11 agents running gates at once (2026-11) | 8 cores | load **93**, CPU pressure **97%** |
+| 10 agents over many repos, full suites behind the memory ledger (2026-12-25) | 8 cores | load **53**; under 6 once [one repo ran at a time](#one-repo-runs-at-a-time) |
 | Agent sessions with no shared memory budget (17 days to 2026-09-10) | 46 GB, no swap | **9** whole-box OOM kills (`oom_kill` in `/proc/vmstat`) |
 | A session running 11 read-only agents (2026-11-10) | a shared dev box | killed by `systemd-oomd` |
 | CPU-bound tests beside 0 / 12 / 36 busy loops (2026-10-15) | 12 cores | pass / pass / **fail at their per-test timeouts**: a load failure that reads as a test failure |
@@ -265,6 +266,20 @@ export GOMAXPROCS=4 RAYON_NUM_THREADS=4     # locally only; Go and Rust tools ot
 | **Back off on other sessions' runnable tasks** | the load average lags and includes your own previous step; field 4 of `/proc/loadavg` is the count right now |
 | **Keep a floor of 2** | a busy box slows the run instead of stalling it |
 
+### One repo runs at a time
+
+**The memory ledger does not bound CPU.** Agents spread over many repos edit in parallel and run in turn: tests, builds, installs and containers go through one lock per machine; reading, editing, git and `gh` do not.
+
+```bash
+#!/usr/bin/env bash
+# run1 <command...>   One heavy command per machine, low priority, 30 min limit.
+# -o: a daemon the command starts must not inherit the lock and hold it for days.
+set -euo pipefail
+exec flock -o "/tmp/run1-$(id -u).lock" nice -n 10 ionice -c2 -n7 timeout -k 20 1800 "$@"
+```
+
+Behind it an agent runs only its changed files' tests. The full suite is CI's.
+
 | Signal | Read | Means |
 |---|---|---|
 | Runnable now | `cut -d' ' -f4 /proc/loadavg` | `running/total` scheduling entities. Far above cores = queueing |
@@ -293,6 +308,8 @@ export GOMAXPROCS=4 RAYON_NUM_THREADS=4     # locally only; Go and Rust tools ot
 | When a worktree is earned | [worktrees: when](hive-mind.md#-worktrees-when) — a second branch in flight, not one per agent |
 | Who runs git | [the coordinator](hive-mind.md#-the-coordinator-coordinates-it-does-not-code); workers run none |
 | How many PRs at once | [PR cap by repo kind](../writing-for-agents/workflow-commands.md#-pr-cap-by-repo-kind) |
+| Is a silent agent working or hung | its processes. None running and no output for 30 min is hung: stop it and resume it with the state you see on disk. A message alone does not wake it |
+| Who polls the forge | one watcher per PR, 60–90 s apart. One loop at 21 calls a poll took 1,300 of the shared 5,000 an hour. A burst limit answers 403 while `rate_limit` still shows quota: read the response, wait a minute |
 
 ## 🧹 Repo and box hygiene
 

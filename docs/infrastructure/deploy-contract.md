@@ -140,6 +140,7 @@ Then prove it: sample `/readyz` until every answer names the target build. Under
 | a role that waits forever | a never-run migrate looks like a slow boot; no coded exit, no alert |
 | stamp keeps only the newest hash | an old pod restarting mid-rollout refuses a schema it can serve |
 | build id = timestamp or `latest` | two builds of the same source disagree; skew undetectable |
+| a live check that reads a unit the change does not ship in | PASS on the service, while the agent binary with the fix still waits on its own channel. Read the version of the thing that changed, where it runs |
 | rollback by `git revert` of the image tag alone | the older migrate never runs; a dropped column surfaces as runtime 500s |
 
 ## 🔗 Related

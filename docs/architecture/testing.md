@@ -91,6 +91,8 @@ Same rule for waiting on **state**: assert the observable value (`client.status 
 
 If a test needs `sleep`, the code under test is missing a seam. Fix the seam, not the test.
 
+**Two stamps can be equal.** A test that needs B *after* A, on columns kept to the millisecond, ties on a fast runner: green on 15 of 15 local runs, red twice on `main`. Set both stamps in the test, or let the database clock pass A before B is written. To prove the cause, force the tie and see the same line fail.
+
 **A product timeout is a wait too.** A test that proves "gives up after 30 s" takes 30 s, unless the limit is a parameter whose default is 30 s. In one suite, tests of 2 s or more were 62% of all test time: start there.
 
 **Put test files on tmpfs** (`TMPDIR=/dev/shm/…`, after checking it is writable and has room): ten disk-bound tests went from 137 to 88 s, a 2,000-file one from 11 to 1.5 s.

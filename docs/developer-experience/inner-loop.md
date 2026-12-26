@@ -80,6 +80,20 @@ bun run preflight apps/api/src/routes/foo.ts apps/api/test/unit/foo.test.ts --js
 
 Preflight is not the full gate: it skips integration, whole-tree guards and the untouched units — N workers each scanning the whole tree at once is the [contention above](#-scoped--safe-when-agents-share-the-checkout). The coordinator still runs `bin/check` once at the end → [who runs which checks](../ai-agents/hive-mind.md#-who-runs-which-checks).
 
+## ⚡ From push to verdict
+
+**An agent waits for CI more than it types.** Shorten the wait for a red answer first, then the wait for green.
+
+| Rule | Measured (2026-12) |
+|---|---|
+| Scoped typecheck **before** the push | the first failure of 8 of 17 red runs was a type error, told 83–111 s after the push |
+| The wait command ends at the **first** red part, not when the aggregator reports. A skipped leg is not red | known at 2.4 min, told at 7.3 |
+| A push needs the scoped check, never the full local gate. CI is that gate | 17–47 min per push in one repo |
+| Every wait has a deadline and stops on an error answer | a loop waited 27 min for data in a file that held an API error |
+| Rerun a red test **once**. Red twice is a bug: read it | a "flaky" test on `main` failed twice; it was a real tie in the test, and releases waited on it |
+
+Why the full suite still gates, and what a red one costs → [cheap-cicd](cheap-cicd.md#-measured-and-rejected).
+
 ## Make a single test cheap
 
 The agent runs one test file more often than any other command. If that path is awkward, everything downstream is slower.

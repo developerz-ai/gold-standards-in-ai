@@ -22,6 +22,8 @@ Memory-specific symptoms and how to measure them → [memory-and-leaks.md](memor
 | **Acquire inside the scope that releases** | the acquire is the first statement inside the guard | the acquire sits above the `try` / scope and a throw between them leaks it |
 | **Keeping it is a hand-over, not an exit** | the owner records the new owner and an expiry; the taker records it took it | a "kept for retry" resource has no recorded owner |
 | **What outlives a crash has an on-disk record** | a `finally` does not run in a dead process; register before use, settle the record at next startup | the only recovery is "the sweeper will find it" |
+| **Teardown is not a release for a child process** | `kill -9` on the parent skips every `finally`, `trap` and test teardown. The child watches a pipe only the parent holds and exits at EOF; prove it by killing the parent with `-9` | a killed test run left a worker swarm alive for 53 h |
+| **What starts in the background has a stop command** | `bin/stop` ends every server this checkout started; the session's end runs it | four idle test servers ran for days |
 | **Release saves first** | a release that could destroy work parks it first and removes nothing if the park failed | cleanup deletes the only copy |
 | **Cannot release → say so once, stop the damage** | raise a fault the platform reads, alert once, stop taking work that fails the same way | it retries silently forever, or waits on a person |
 

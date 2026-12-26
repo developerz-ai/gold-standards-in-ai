@@ -64,6 +64,16 @@ Leave verbatim — compression loses information: code blocks, shell commands, f
 ## Size targets
 `CLAUDE.md` under both its ceilings, chars for the root file ([claude-md](claude-md.md#two-ceilings--know-which-one-binds)) · `SKILL.md` < 80 · agent < 50 · command < 30 lines.
 
+## ✂️ Trim without losing a rule
+
+| Step | Because |
+|---|---|
+| Compact table padding first | in one 28,500-char file most of the cut was spaces; characters fall faster than tokens |
+| Move reference **verbatim** to a page read on demand, leave one line that says when to read it | a reworded rule is a changed rule |
+| Shorten `description:` lines, keep the trigger words | they load every session: 38 files, 10.7 → 7.1 KB; with the brain file, 46 → 27 KB in one repo |
+| Compare every never/must/only sentence of the old files with the new tree, and read each miss | 13 of 19 trims checked clean; every miss was a duplicate or a reworded line, but only a check shows that |
+| Hold the size in a test the gate runs, and list the file in CI's path filter | an unlisted file passes oversized and turns someone else's PR red |
+
 ## Self-check before committing a config file
 - [ ] Opens with a constraint/rule, not history
 - [ ] Every list item ≤15 words
