@@ -11,6 +11,7 @@ How work moves from **idea → plan → issues/milestones → autonomous PRs →
 | [dz-contract.md](dz-contract.md) | 🤖 The `.dz/` contract — policy file, briefs and their caps, pinned in CI |
 | [github-issues-milestones.md](github-issues-milestones.md) | 🎫 Issues & milestones at agent speed with the `gh` CLI |
 | [public-repo.md](public-repo.md) | 🚪 The front door of a public repo — README order, badges, GitHub settings, `llms.txt`, the paste block, what was wrong in the wild |
+| [promote.md](promote.md) | 📣 Promote your product and your open source — who pays, what to post, where, the site rules that get accounts banned, agent and person split the work, what to measure |
 | [output-first.md](output-first.md) | 🏁 Output, then quality, then speed — the test for every process step, security as a design property, measuring output instead of motion |
 | [shipping-doctrine.md](shipping-doctrine.md) | 🚢 No legacy, no shims, no feature flags, no prod A/B — one path, replaced completely |
 | [opportunistic-improvement.md](opportunistic-improvement.md) | 🎯 Take the opportunity a paid cost opens — fold in what has a switch back and a gate, file the rest |
