@@ -132,7 +132,7 @@ The **Never** list every page keeps:
 
 ## ⏰ Cadence
 
-Run the table **by hand, or from the "bot is down" runbook** — not as a daily schedule. As of 2026-11 a daily health checkup fired 270 times in 30 days for 8 asks and 0 merges, and was cut ([kill the schedule that finds nothing](../ai-agents/maintainer-token-spend.md#-kill-the-schedule-that-finds-nothing)). What stays scheduled is the **watchdog outside the bot's platform**: weekly, a token with `issues: write` plus **read** on the heartbeat's source (`actions: read` for a run record), reads a **heartbeat the bot writes every cycle, even with nothing to file** (its scheduled run's success record, a status it updates), and opens or updates one `maintainer-down` issue past 8 days, closed by its own green run. A heartbeat it cannot read is **cannot tell**, never stale. Never its last comment — a healthy bot with no work comments nothing.
+Run the table **by hand, or from the "bot is down" runbook** — not as a daily schedule. A daily health checkup that brings a few asks and no merges gets cut ([kill the schedule that finds nothing](../ai-agents/maintainer-token-spend.md#-kill-the-schedule-that-finds-nothing)). What stays scheduled is the **watchdog outside the bot's platform**: weekly, a token with `issues: write` plus **read** on the heartbeat's source (`actions: read` for a run record), reads a **heartbeat the bot writes every cycle, even with nothing to file** (its scheduled run's success record, a status it updates), and opens or updates one `maintainer-down` issue past 8 days, closed by its own green run. A heartbeat it cannot read is **cannot tell**, never stale. Never its last comment — a healthy bot with no work comments nothing.
 
 ## 🛣️ Roadmap: done means gated
 
