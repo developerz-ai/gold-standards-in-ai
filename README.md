@@ -52,6 +52,7 @@ No shell? Give it one URL: `https://raw.githubusercontent.com/developerz-ai/gold
 | Ship APIs + apps that hold up (errors, security, a11y) | [api-contracts](docs/architecture/api-contracts.md) · [app-security](docs/architecture/app-security.md) · [accessibility](docs/frontend-craft/accessibility.md) |
 | Review & verify agent work | [reviewer-agents](docs/writing-for-agents/reviewer-agents.md) · [evals](docs/ai-agents/evals.md) · [untrusted input](docs/ai-agents/untrusted-input.md) |
 | Move fast on GitHub | [docs/workflow/](docs/workflow/README.md) · [a public repo's front door](docs/workflow/public-repo.md) |
+| **Get people to use what you built** | [**promote your product and your open source**](docs/workflow/promote.md) |
 
 ## 📚 The full map
 
@@ -203,6 +204,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [dz-contract.md](docs/workflow/dz-contract.md) — 🤖 **the `.dz/` contract** — the maintainer bot's policy file, briefs and their caps, pinned in CI
 - [github-issues-milestones.md](docs/workflow/github-issues-milestones.md) — 🎫 issues & milestones at agent speed
 - [public-repo.md](docs/workflow/public-repo.md) — 🚪 **a public repo's front door** — README order, badges that answer a question, GitHub settings, `llms.txt`, the paste block
+- [promote.md](docs/workflow/promote.md) — 📣 **promote your product and your open source**: who pays, what to post, where, the rules that get accounts banned, agent and person split the work
 - [output-first.md](docs/workflow/output-first.md) — 🏁 **output, then quality, then speed** — the test each process step must pass, security by design instead of ceremony, how doers work
 - [shipping-doctrine.md](docs/workflow/shipping-doctrine.md) — 🚢 no legacy, no shims, **no feature flags**, no prod A/B — one path, replaced completely
 - [opportunistic-improvement.md](docs/workflow/opportunistic-improvement.md) — 🎯 **take the opportunity** — fold in what rides a cost already paid; never schema, id schemes, renames or money code; never add risk to a cutover
