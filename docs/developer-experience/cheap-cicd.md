@@ -30,7 +30,7 @@ Ordered by measured size where a number exists. Each row is a mechanism, not a r
 | 6 | **Image builds regardless of inputs** | one repo built 9 images on every merge | [build only when the image's inputs changed](#-images--build-only-when-inputs-changed) |
 | 7 | **A scanner that gates nothing, on every PR** | one code scanner: ~460 wall-min over 300 runs | `main` + weekly |
 | 8 | **Nightly crons that could be weekly** — determinism, Lighthouse, audits, smoke | — | [crons](#-crons) |
-| 9 | **A flaky scheduled job feeding an AI maintainer** | a nightly job failed 4 of 40 runs; each red became a fix task: 547M tokens on 9 tasks, one of them a 795-line download mirror written for a single HTTP 504 | re-run first; fix the flake → [maintainer-token-spend](../ai-agents/maintainer-token-spend.md#-flaky-schedulers-feed-agents) |
+| 9 | **A flaky scheduled job feeding an AI maintainer** | each red of a nightly job became a fix task, up to new code written for a single HTTP 504 | re-run first; fix the flake → [maintainer-token-spend](../ai-agents/maintainer-token-spend.md#-flaky-schedulers-feed-agents) |
 
 The reverse case is real too: one public repo moved its Linux jobs **off** the free runner to a paid 4-vCPU one — 12.5 min against 31–35 min. Speed was worth paying for there. Decide per repo by measured wall-clock × price.
 

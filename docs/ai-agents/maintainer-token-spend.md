@@ -1,26 +1,14 @@
 # 🪙 AI-Maintainer Token Spend
 
-An AI maintainer's bill is cut by **removing work that should never start**, never by capping work that should finish. Measure by lane first: the lane everyone suspects is rarely the big one. Numbers are one fleet's maintainer runs over 30 days, measured 2026-11-28 from the run records; measure yours before acting on them.
+An AI maintainer's bill is cut by **removing work that should never start**, never by capping work that should finish. Measure by lane first: the lane everyone suspects is rarely the big one. Measure your own runs over 30 days before acting on this page.
 
 Why a cap is the wrong tool → [agent-work-limits.md](agent-work-limits.md). Harness-level savings inside a run → [harness-techniques.md](harness-techniques.md). The CI half of the bill → [../developer-experience/cheap-cicd.md](../developer-experience/cheap-cicd.md).
 
 ## 📊 Measure by lane first
 
-54,188M input tokens in 30 days, over 90% of them cache reads.
+Lanes worth separating: issue-driven coding, PR shepherding (fix rounds on open PRs), survey scouts, platform care, code review, scheduled checkups, setup, triage.
 
-| Lane | Input tokens | Share |
-|---|---|---|
-| Issue-driven coding | 20,182M | 37% |
-| PR shepherding — fix rounds on open PRs | 13,340M | 25% |
-| Survey scouts | 7,595M | 14% |
-| Platform care | 5,051M | 9% |
-| Code review | 4,070M | 8% |
-| Scheduled checkups | 2,654M | 5% |
-| Setup | 1,124M | 2% |
-| Triage | 64M | 0.1% |
-| Not attributed to a lane above | 108M | 0.2% |
-
-The sweep started from "the schedules waste tokens". True, and small: the schedule waste measured **1.3%** of tokens. The big pools were PR shepherding and failed coding runs. Cut by the table, not by the hunch.
+The usual suspect is the schedule. The big pools tend to be PR shepherding and failed coding runs. Cut by your own table, not by the hunch.
 
 | Per lane, record | Decides |
 |---|---|
@@ -30,20 +18,19 @@ The sweep started from "the schedules waste tokens". True, and small: the schedu
 
 ## ✅ Keep review
 
-Code review cost **0.33M tokens per review with 2% wasted**, and it is the lane people value. It is the last thing to cut and the first thing to protect when a key runs short.
+Code review is cheap per run, wastes little, and is the lane people value. It is the last thing to cut and the first thing to protect when a key runs short.
 
 ## 🗑️ Kill the schedule that finds nothing
 
 Score every schedule by **product merges per firing**, over a window long enough to hold a bad week.
 
-| Schedule | Firings (30 d) | Result | Verdict |
-|---|---|---|---|
-| daily security / release check | 170 | 3 product merges + 17 PRs that only rewrote a report file to say "no release" | deleted |
-| daily health check | 270 | 8 asks filed, 0 merges | deleted |
-| improvement pass | 59 | 25 product merges | kept, slower cadence |
-| hygiene pass | 10 | 45 product merges | kept |
-| docs-drift lane | 47 tasks | 8 docs-only merges, 33 failed | turned off |
-| advisory watch (14 d) | 401 tasks | 240 failed or cancelled | off — the owner had already switched it off, and an owner's setting outranks a default |
+| Schedule | Typical result | Verdict |
+|---|---|---|
+| daily security / release check | mostly PRs that rewrite a report file to say "no release" | delete |
+| daily health check | a few asks, no merges | delete |
+| improvement pass | product merges | keep, slower cadence |
+| hygiene pass | several product merges per firing | keep |
+| a lane that fails most of its runs | noise | turn off |
 
 | Rule | Fails when |
 |---|---|
@@ -54,7 +41,7 @@ Score every schedule by **product merges per firing**, over a window long enough
 
 ## 🔁 Kill the same-input rerun
 
-The largest removable pool. PR shepherding ran **453 fix rounds on 146 PRs — 1,491M tokens, ~$834 in 30 days** — repeating the same action on an **unchanged PR head**, after a round that had pushed nothing. Worst case: 33 rounds in two days on one review thread.
+Often the largest removable pool: a fix round that repeats the same action on an **unchanged PR head**, after a round that pushed nothing.
 
 | Rule | Mechanism |
 |---|---|
@@ -66,12 +53,12 @@ This is the [lack-of-progress bound](agent-work-limits.md#the-one-bound-that-sta
 
 ## 🔂 Retries are not the main waste
 
-Issue-driven coding spent 37% of its tokens on runs that failed or were cancelled. The reflex is "stop retrying". The data says otherwise:
+Failed and cancelled coding runs look like the waste, and the reflex is "stop retrying". Look at the attempt first:
 
-| Attempt | Measured |
+| Attempt | What to expect |
 |---|---|
-| Below the third | a retry succeeds 53–60% of the time |
-| The third | 2 of 157 merged |
+| First and second | a retry often succeeds |
+| The third, on the same input | it almost never does |
 
 Keep early retries. By the third attempt on the same input the run is a same-input rerun: change what it starts from — the failure, what was tried, a narrower task — or hand it up with that record.
 
@@ -110,13 +97,13 @@ schedules:
 |---|---|
 | bills twice: the tokens before the cut, then the rerun | bills zero: the run never starts |
 | stops real work mid-task and escalates it to a human | touches only runs that had nothing to do |
-| cannot tell a 33rd identical round from a hard migration | separates them by input and outcome |
+| cannot tell yet another identical round from a hard migration | separates them by input and outcome |
 
 Every cut on this page is one of three: a **same-input rerun**, a **no-op schedule**, a **noisy lane**. None limits how much a run that should exist may do.
 
 ## 🎲 Flaky schedulers feed agents
 
-A red scheduled job is an instruction to whoever watches it. A nightly determinism job failed **4 of 40 runs**; each red became a fix task: **547M tokens on 9 tasks**, including a 795-line download mirror written to "fix" a single HTTP 504.
+A red scheduled job is an instruction to whoever watches it. A nightly job that fails now and then turns each red into a fix task, up to new code written to "fix" a single HTTP 504.
 
 | Rule | Because |
 |---|---|
@@ -129,14 +116,14 @@ The CI side of the same job → [cheap-cicd](../developer-experience/cheap-cicd.
 
 ## 🌊 Bursts and shared keys
 
-A fleet-wide sweep — ~10 agents, ~60 PRs open at once — is its own load test.
+A fleet-wide sweep, with many agents and many PRs open at once, is its own load test.
 
 | What broke | Rule |
 |---|---|
 | The shared inference keys saturated; unrelated runs stalled behind the sweep | stagger a fleet-wide sweep; a key shared with production is production capacity |
-| One rate-limited post to the code host froze review delivery for every tenant, ~5 min per throttle: the client slept through its retries inside a serial drain | a throttled call re-queues itself; it never sleeps in a shared queue |
+| One rate-limited post to the code host froze review delivery for everyone: the client slept through its retries inside a serial drain | a throttled call re-queues itself; it never sleeps in a shared queue |
 | Agents polled "still blocked?" every few minutes | hand the wait to a token-free shell loop that wakes the agent on the event → [harness-techniques](harness-techniques.md#the-techniques-ranked) row 13 |
-| A scripted merge loop merged 16 PRs carrying 36 open review findings, several of them real bugs | "mergeable" is not "reviewed" — see below |
+| A scripted merge loop merged PRs that still carried open review findings, some of them real bugs | "mergeable" is not "reviewed" — see below |
 
 `mergeStateStatus: CLEAN` ignores unresolved review threads on a repo without required conversation resolution — and zero open threads is also what a PR **nobody reviewed yet** looks like.
 
