@@ -44,14 +44,15 @@ Tests run against a fake widget, so they cannot show that production works. Afte
 - Complete, because an incomplete form is refused for its empty fields first and proves nothing about the captcha.
 - An agent does the first four. It never solves a captcha, nor pays for a solve: the last row is a person's.
 
-## Frontend: load once, render explicitly
-Load the script once and render into an element you own. `render=explicit` turns automatic rendering **off**, so a bare `<div class="h-captcha">` stays empty; without it, only the elements that exist when the script loads are rendered, which misses a form that mounts later.
+## Frontend: load on touch, solve on submit
+Plain DOM, so it works in any framework: call `protectForm` when the form mounts. `render=explicit` turns automatic rendering **off**, so the widget is rendered by hand: a bare `<div class="h-captcha">` would stay empty.
 
 ```ts
 // load-hcaptcha.ts — resolves once the API is ready, safe to call N times
 type Hcaptcha = {
-  render(into: HTMLElement, params: Record<string, unknown>): string;
-  remove(widgetId: string): void;
+  render(into: HTMLElement, params: { sitekey: string; size: "invisible" }): string;
+  execute(widgetId: string, options: { async: true }): Promise<{ response: string }>;
+  reset(widgetId: string): void;
 };
 declare global {
   interface Window { hcaptcha?: Hcaptcha; hcaptchaReady?: () => void }
@@ -77,94 +78,89 @@ export function loadHcaptcha(): Promise<Hcaptcha> {
 }
 ```
 
-### A Solid component (framework-agnostic pattern)
-Mount it when the form is first touched, not with the page. Works the same in any framework: swap `onMount` for `useEffect` / `mounted`.
-
-```tsx
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+```ts
+// protect-form.ts — `box` is an empty <div> beside the form, not inside it
 import { loadHcaptcha } from "./load-hcaptcha";
 
-export function Captcha(props: { sitekey: string; theme?: "light" | "dark" }) {
-  let box!: HTMLDivElement;
-  let gone = false;
-  let removeWidget = () => {};
-  const [failed, setFailed] = createSignal(false);
+type Say = (outcome: "sent" | "refused" | "unavailable") => void;
 
-  onMount(async () => {
+export function protectForm(form: HTMLFormElement, box: HTMLElement, sitekey: string, say: Say) {
+  const start = async () => {
+    const api = await loadHcaptcha();
+    return { api, id: api.render(box, { sitekey, size: "invisible" }) };
+  };
+  let widget: ReturnType<typeof start> | null = null;
+  const ready = () => {
+    widget ??= start().catch((err) => {
+      widget = null; // the next try starts again
+      throw err;
+    });
+    return widget;
+  };
+  // Nothing loads with the page: the first touch of a field does it.
+  form.addEventListener("focusin", () => void ready().catch(() => {}), { once: true });
+
+  let sending = false;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (sending) return;
+    sending = true;
     try {
-      const api = await loadHcaptcha();
-      if (gone) return;
-      const id = api.render(box, { sitekey: props.sitekey, theme: props.theme ?? "dark" });
-      removeWidget = () => api.remove(id);
+      const { api, id } = await ready();
+      try {
+        const { response } = await api.execute(id, { async: true }); // a puzzle only when in doubt
+        const answer = await fetch(form.action, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...Object.fromEntries(new FormData(form)), captchaToken: response }),
+        });
+        if (answer.ok) form.reset(); // refused: what was typed stays
+        say(answer.ok ? "sent" : "refused");
+      } finally {
+        api.reset(id); // a token works once, so a second try needs a new one
+      }
     } catch {
-      setFailed(true);
+      say("unavailable"); // closed the puzzle, provider or network down: show the support address
+    } finally {
+      sending = false;
     }
-  });
-  onCleanup(() => {
-    gone = true;
-    removeWidget();
-  });
-
-  return (
-    <>
-      <div ref={box} />
-      <Show when={failed()}>
-        <p role="alert">Could not load verification. Try again, or write to us by email.</p>
-      </Show>
-    </>
-  );
-}
-```
-
-hCaptcha writes the token into a hidden input for you (next section).
-
-## Form integration: the hidden input
-On solve, hCaptcha injects a hidden `<input name="h-captcha-response">` into the surrounding form. Read it with `FormData` — no JS callback needed.
-
-```ts
-async function onSubmit(form: HTMLFormElement) {
-  const data = new FormData(form);
-  const token = data.get("h-captcha-response") as string | null;
-  if (!token) return showError("Please complete the verification.");
-
-  await fetch("/api/login", {
-    method: "POST",
-    body: JSON.stringify({
-      email: data.get("email"),
-      password: data.get("password"),
-      captchaToken: token,
-    }),
-    headers: { "content-type": "application/json" },
   });
 }
 ```
 
 ## Backend verification (Bun / Node)
-**Always verify server-side.** POST the secret + token to the siteverify endpoint. Use `AbortSignal.timeout` so a slow/hung hCaptcha never wedges your request. **Fail closed** — any error means "not verified".
+**Always verify server-side**, before the row and before the mail. `AbortSignal.timeout` keeps a hung hCaptcha from holding your request. **Fail closed**: any error means "not verified".
 
 ```ts
 // verify-hcaptcha.ts
-const HCAPTCHA_SECRET = process.env.HCAPTCHA_SECRET!;
-const VERIFY_URL = "https://api.hcaptcha.com/siteverify";
+const SECRET = process.env.HCAPTCHA_SECRET!;
+const SITE_KEY = process.env.HCAPTCHA_SITE_KEY!;
+const HOSTNAME = process.env.PUBLIC_HOSTNAME!; // "www.example.com"
+const OUR_FAULT = ["missing-input-secret", "invalid-input-secret", "sitekey-secret-mismatch"];
 
 export async function verifyHcaptcha(token: string, remoteIp?: string): Promise<boolean> {
   if (!token) return false;
-
-  const body = new URLSearchParams({ secret: HCAPTCHA_SECRET, response: token });
+  const body = new URLSearchParams({ secret: SECRET, response: token, sitekey: SITE_KEY });
   if (remoteIp) body.set("remoteip", remoteIp);
 
   try {
-    const res = await fetch(VERIFY_URL, {
+    const res = await fetch("https://api.hcaptcha.com/siteverify", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body,
+      body, // URL-encoded: siteverify does not read JSON
       signal: AbortSignal.timeout(5000), // never hang on a flaky upstream
     });
     if (!res.ok) return false;
-    const data = (await res.json()) as { success?: boolean };
-    return data.success === true;
+    const data = (await res.json()) as {
+      success?: boolean;
+      hostname?: string;
+      "error-codes"?: string[];
+    };
+    const ours = data["error-codes"]?.find((code) => OUR_FAULT.includes(code));
+    if (ours) console.error(`hCaptcha refuses every visitor: ${ours}`); // alert on this one
+    // "not-provided" is what hCaptcha answers while a site sees unusually many challenges.
+    return data.success === true && [HOSTNAME, "not-provided"].includes(data.hostname ?? "");
   } catch {
-    return false; // fail closed: network error, timeout, bad JSON → not verified
+    return false; // network error, timeout, bad JSON → not verified
   }
 }
 ```
@@ -172,11 +168,11 @@ export async function verifyHcaptcha(token: string, remoteIp?: string): Promise<
 | Field | Sent | Notes |
 |---|---|---|
 | `secret` | required | server-only key, never shipped to client |
-| `response` | required | the `h-captcha-response` token |
-| `remoteip` | recommended | the caller's IP, from the header your ingress sets |
+| `response` | required | the token; works **once**, and only for a short time |
 | `sitekey` | recommended | the key you expect, so a solve for another site is refused |
+| `remoteip` | recommended | the caller's IP, from the header your ingress sets |
 
-A token works **once** and only for a short time: reset the widget after every submit, also a refused one. As of 2027-01: [verify the response](https://docs.hcaptcha.com/#verify-the-user-response-server-side).
+As of 2027-01: [verify the response](https://docs.hcaptcha.com/#verify-the-user-response-server-side).
 
 ## 🤖 AI-testability escape hatch
 CAPTCHA is **anti-bot, not auth.** It exists to slow down automated abuse — it does *not* establish who you are. That makes it safe to bypass *verification only* for trusted test automation, while every real security control still runs.
@@ -206,7 +202,7 @@ async function checkCaptcha(req: Request, token: string): Promise<boolean> {
 // usage
 async function login(req: Request, creds: Credentials, token: string) {
   if (!(await checkCaptcha(req, token))) {
-    return json({ error: "captcha_failed" }, 400);
+    return json({ error: "captcha_failed" }, 403);
   }
   // credentials, rate limit, lockout, session — all still enforced
   return authenticate(creds);
@@ -215,7 +211,7 @@ async function login(req: Request, creds: Credentials, token: string) {
 
 Why this is the right shape: the widget keeps rendering so your test exercises the exact production UI; only the unsolvable-by-machine step is short-circuited. See [make your app AI-debuggable](../writing-for-agents/memory-and-mcp.md) for the broader pattern, and [Playwright / tool access](../ai-agents/tools-and-mcp.md) for how agents drive the browser.
 
-For tests that should run the whole path, hCaptcha publishes [test keys](https://docs.hcaptcha.com/#integration-testing-test-keys) that always pass. Test environment only.
+For tests that should run the whole path, hCaptcha publishes [test keys](https://docs.hcaptcha.com/#integration-testing-test-keys) that always pass. `siteverify` then answers the hostname `dummy-key-pass`, so set `PUBLIC_HOSTNAME` to that there. Test environment only.
 
 ## Rules
 - **No public form without it.** A new form ships with its captcha in the same PR → [checklist](#-public-site-checklist).
