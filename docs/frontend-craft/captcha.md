@@ -109,11 +109,9 @@ export function protectForm(form: HTMLFormElement, box: HTMLElement, sitekey: st
       const { api, id } = await ready();
       try {
         const { response } = await api.execute(id, { async: true }); // a puzzle only when in doubt
-        const answer = await fetch(form.action, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ...Object.fromEntries(new FormData(form)), captchaToken: response }),
-        });
+        const body = new FormData(form); // files and repeated fields included, where JSON loses both
+        body.set("captchaToken", response);
+        const answer = await fetch(form.action, { method: "POST", body });
         if (answer.ok) form.reset(); // refused: what was typed stays
         say(answer.ok ? "sent" : "refused");
       } finally {
@@ -177,10 +175,15 @@ As of 2027-01: [verify the response](https://docs.hcaptcha.com/#verify-the-user-
 ## 🤖 AI-testability escape hatch
 CAPTCHA is **anti-bot, not auth.** It exists to slow down automated abuse — it does *not* establish who you are. That makes it safe to bypass *verification only* for trusted test automation, while every real security control still runs.
 
-The problem: Playwright / [MCP](../ai-agents/tools-and-mcp.md) agents can't solve hCaptcha, so they can't test login. The fix: a `?debug-ai=true` query param that skips **captcha verification only**, gated behind an env flag so it is **OFF in production**.
+| Test | Use | Why |
+|---|---|---|
+| Browser: Playwright / [MCP](../ai-agents/tools-and-mcp.md), on test or staging | hCaptcha's [test keys](https://docs.hcaptcha.com/#integration-testing-test-keys) | they pass without a puzzle and run the real path; no code of yours changes |
+| The handler alone: a request with no browser | `?debug-ai=true`, behind an env flag that is **OFF in production** | there is no widget to give a token |
+
+- With the test keys `siteverify` answers the hostname `dummy-key-pass`: set `PUBLIC_HOSTNAME` to that there. They let everybody through, so never in production.
+- The bypass does not help a browser: an invisible widget is asked for its token **before** the form is sent.
 
 What the bypass does *not* touch:
-- The widget **still renders** → no DOM drift, tests see the real page.
 - Credentials are **still checked** → wrong password still fails.
 - Rate limits and account lockouts **still apply**.
 - Auth, sessions, CSRF — all unchanged.
@@ -209,9 +212,7 @@ async function login(req: Request, creds: Credentials, token: string) {
 }
 ```
 
-Why this is the right shape: the widget keeps rendering so your test exercises the exact production UI; only the unsolvable-by-machine step is short-circuited. See [make your app AI-debuggable](../writing-for-agents/memory-and-mcp.md) for the broader pattern, and [Playwright / tool access](../ai-agents/tools-and-mcp.md) for how agents drive the browser.
-
-For tests that should run the whole path, hCaptcha publishes [test keys](https://docs.hcaptcha.com/#integration-testing-test-keys) that always pass. `siteverify` then answers the hostname `dummy-key-pass`, so set `PUBLIC_HOSTNAME` to that there. Test environment only.
+See [make your app AI-debuggable](../writing-for-agents/memory-and-mcp.md) for the broader pattern.
 
 ## Rules
 - **No public form without it.** A new form ships with its captcha in the same PR → [checklist](#-public-site-checklist).
