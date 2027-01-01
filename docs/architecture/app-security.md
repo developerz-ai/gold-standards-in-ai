@@ -175,6 +175,7 @@ export const rateLimit = (name: string, limit: number, windowSec: number, key: (
 |---|---|---|
 | login / OIDC callback / OTP / password-ish | IP **and** account identifier, separately | 10 / 15 min |
 | expensive (export, search, LLM-backed, upload presign) | user id | per cost — measure, then set |
+| public form (contact, waitlist, newsletter) | IP and form, behind a captcha → [captcha.md](../frontend-craft/captcha.md#-public-site-checklist) | 5 / 10 min |
 | everything authenticated | user id | generous; catches runaway clients |
 
 Client IP comes only from the header your ingress sets — never a raw `X-Forwarded-For` the client controls. Status + retry semantics → [api-contracts.md](api-contracts.md).

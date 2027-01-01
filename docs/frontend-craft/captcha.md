@@ -1,117 +1,164 @@
-# 🛡️ CAPTCHA (hCaptcha) + AI-Testable Forms
+# 🛡️ CAPTCHA (hCaptcha) + Public Forms
 
-Stop bots without breaking automation. hCaptcha needs no wrapper library on the frontend, must always be verified server-side, and must leave an env-gated escape hatch so AI agents can still drive your forms in test.
+**Every form a stranger can send to your server gets a captcha, checked on the server before anything is stored or mailed.** Marketing sites included: contact, newsletter, waitlist, application, comment, sign-up, sign-in, password reset. One open form is enough for a bot to fill a database, burn a mail quota and get the domain marked as spam.
 
-## Frontend: load once, render two lines
-The widget is raw DOM. Load the script idempotently, then render a `<div class="h-captcha">`. No framework binding required.
+No captcha needed: a form that sends nothing to your server (a `mailto:` link, a filter in the page), and a form behind a sign-in, which a rate limit per user covers.
+
+## 🌐 Public site checklist
+A captcha alone is not enough. Each layer stops what the one before it lets through.
+
+| Layer | Rule | Fails when |
+|---|---|---|
+| Captcha | invisible mode: most people never see a puzzle | the contact form is skipped because "nobody attacks that" |
+| Server check | `siteverify` before the row and before the mail; no answer = refused | the browser's own check is the only one |
+| Right site | send `sitekey`; compare the answer's `hostname` with yours, and let `not-provided` through | a solve made on another site is accepted |
+| Rate limit | per IP and form, start at 5 in 10 minutes → `429` → [app-security.md](../architecture/app-security.md#-rate-limits-dragonfly) | paid solvers get unlimited tries |
+| Honeypot | a hidden field people never see; filled in → answer "thanks", store nothing | the answer tells the bot which field gave it away |
+| Size | a length limit on every field, parsed on the server | one post stores 10 MB |
+| Row before mail | save first, then mail; a failed mail loses nothing | the only copy of a lead was a mail that bounced |
+| Headers | CSP allows `https://hcaptcha.com` and `https://*.hcaptcha.com` in `script-src`, `frame-src`, `style-src`, `connect-src` | the widget is blocked on the live site only |
+| Load on first touch | fetch the script when someone enters a field, never with the page | every visitor pays for it, and is tracked by it |
+| Notice | above the first field: what loads and when, with links to the provider's privacy policy and terms | a privacy complaint |
+| Way out | a support address beside the form, outside the script | the provider is down and so is your contact page |
+| Draft kept | a refusal leaves what was typed in the form | a person types it all again, or leaves |
+
+### Keys
+| Rule | Fails when |
+|---|---|
+| One key pair for the whole site, not one per form | one form's key was never set in production, and that form was down for hours while the others worked |
+| Both keys or neither: one alone stops the boot | the widget shows and every submit fails |
+| No keys in production → the form is replaced by the support address, and someone is alerted | a dead form looks like a quiet week |
+| A wrong secret is **our** fault, not a bot: alert on `invalid-input-secret` and `sitekey-secret-mismatch` | every visitor is refused and it reads as an attack |
+
+### ✅ Prove it on the live site
+Tests run against a fake widget, so they cannot show that production works. After each deploy that touches a form, a key or the CSP:
+
+| Check | Expect |
+|---|---|
+| Open the page, touch nothing | no request to `hcaptcha.com` |
+| Click into the first field | `js.hcaptcha.com` loads, no CSP error in the console |
+| Post a **complete** form with no token | `403` |
+| Post a **complete** form with a made-up token | `403` |
+| A person sends one real form | the row exists and the mail arrives |
+
+- Complete, because an incomplete form is refused for its empty fields first and proves nothing about the captcha.
+- An agent does the first four. It never solves a captcha, nor pays for a solve: the last row is a person's.
+
+## Frontend: load on touch, solve on submit
+Plain DOM, so it works in any framework: call `protectForm` when the form mounts. `render=explicit` turns automatic rendering **off**, so the widget is rendered by hand: a bare `<div class="h-captcha">` would stay empty.
 
 ```ts
-// load-hcaptcha.ts — resolves once the global is ready, safe to call N times
-let scriptPromise: Promise<void> | null = null;
+// load-hcaptcha.ts — resolves once the API is ready, safe to call N times
+type Hcaptcha = {
+  render(into: HTMLElement, params: { sitekey: string; size: "invisible" }): string;
+  execute(widgetId: string, options: { async: true }): Promise<{ response: string }>;
+  reset(widgetId: string): void;
+};
+declare global {
+  interface Window { hcaptcha?: Hcaptcha; hcaptchaReady?: () => void }
+}
 
-export function loadHcaptchaScript(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  if ((window as any).hcaptcha) return Promise.resolve();
-  if (scriptPromise) return scriptPromise;
+let pending: Promise<Hcaptcha> | null = null;
 
-  scriptPromise = new Promise((resolve, reject) => {
+export function loadHcaptcha(): Promise<Hcaptcha> {
+  if (window.hcaptcha) return Promise.resolve(window.hcaptcha);
+  pending ??= new Promise<Hcaptcha>((resolve, reject) => {
+    window.hcaptchaReady = () => resolve(window.hcaptcha!);
     const s = document.createElement("script");
-    s.src = "https://js.hcaptcha.com/1/api.js?render=explicit";
+    s.src = "https://js.hcaptcha.com/1/api.js?onload=hcaptchaReady&render=explicit";
     s.async = true;
-    s.defer = true;
-    s.onload = () => resolve();
     s.onerror = () => {
-      scriptPromise = null; // allow retry on next call
+      pending = null; // the next call tries again
+      s.remove();
       reject(new Error("Failed to load hCaptcha"));
     };
     document.head.appendChild(s);
   });
-  return scriptPromise;
+  return pending;
 }
 ```
-
-The widget itself is declarative. hCaptcha auto-renders any `.h-captcha` element after the script loads:
-
-```html
-<div
-  class="h-captcha"
-  data-sitekey="YOUR_SITE_KEY"
-  data-theme="dark"
-></div>
-```
-
-### A Solid component (framework-agnostic pattern)
-`onMount` loads the script; the markup is the same two lines. Works the same in any framework — swap `onMount` for `useEffect` / `mounted`.
-
-```tsx
-import { onMount, createSignal } from "solid-js";
-import { loadHcaptchaScript } from "./load-hcaptcha";
-
-export function Captcha(props: { sitekey: string; theme?: "light" | "dark" }) {
-  const [failed, setFailed] = createSignal(false);
-
-  onMount(() => {
-    loadHcaptchaScript().catch(() => setFailed(true));
-  });
-
-  return (
-    <>
-      <div class="h-captcha" data-sitekey={props.sitekey} data-theme={props.theme ?? "dark"} />
-      {failed() && <p class="captcha-error">Could not load verification. Refresh to retry.</p>}
-    </>
-  );
-}
-```
-
-No state binding, no token plumbing — hCaptcha writes the token into a hidden input for you (next section).
-
-## Form integration: the hidden input
-On solve, hCaptcha injects a hidden `<input name="h-captcha-response">` into the surrounding form. Read it with `FormData` — no JS callback needed.
 
 ```ts
-async function onSubmit(form: HTMLFormElement) {
-  const data = new FormData(form);
-  const token = data.get("h-captcha-response") as string | null;
-  if (!token) return showError("Please complete the verification.");
+// protect-form.ts — `box` is an empty <div> beside the form, not inside it
+import { loadHcaptcha } from "./load-hcaptcha";
 
-  await fetch("/api/login", {
-    method: "POST",
-    body: JSON.stringify({
-      email: data.get("email"),
-      password: data.get("password"),
-      captchaToken: token,
-    }),
-    headers: { "content-type": "application/json" },
+type Say = (outcome: "sent" | "refused" | "unavailable") => void;
+
+export function protectForm(form: HTMLFormElement, box: HTMLElement, sitekey: string, say: Say) {
+  const start = async () => {
+    const api = await loadHcaptcha();
+    return { api, id: api.render(box, { sitekey, size: "invisible" }) };
+  };
+  let widget: ReturnType<typeof start> | null = null;
+  const ready = () => {
+    widget ??= start().catch((err) => {
+      widget = null; // the next try starts again
+      throw err;
+    });
+    return widget;
+  };
+  // Nothing loads with the page: the first touch of a field does it.
+  form.addEventListener("focusin", () => void ready().catch(() => {}), { once: true });
+
+  let sending = false;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (sending) return;
+    sending = true;
+    try {
+      const { api, id } = await ready();
+      try {
+        const { response } = await api.execute(id, { async: true }); // a puzzle only when in doubt
+        const body = new FormData(form); // files and repeated fields included, where JSON loses both
+        body.set("captchaToken", response);
+        const answer = await fetch(form.action, { method: "POST", body });
+        if (answer.ok) form.reset(); // refused: what was typed stays
+        say(answer.ok ? "sent" : "refused");
+      } finally {
+        api.reset(id); // a token works once, so a second try needs a new one
+      }
+    } catch {
+      say("unavailable"); // closed the puzzle, provider or network down: show the support address
+    } finally {
+      sending = false;
+    }
   });
 }
 ```
 
 ## Backend verification (Bun / Node)
-**Always verify server-side.** POST the secret + token to the siteverify endpoint. Use `AbortSignal.timeout` so a slow/hung hCaptcha never wedges your request. **Fail closed** — any error means "not verified".
+**Always verify server-side**, before the row and before the mail. `AbortSignal.timeout` keeps a hung hCaptcha from holding your request. **Fail closed**: any error means "not verified".
 
 ```ts
 // verify-hcaptcha.ts
-const HCAPTCHA_SECRET = process.env.HCAPTCHA_SECRET!;
-const VERIFY_URL = "https://api.hcaptcha.com/siteverify";
+const SECRET = process.env.HCAPTCHA_SECRET!;
+const SITE_KEY = process.env.HCAPTCHA_SITE_KEY!;
+const HOSTNAME = process.env.PUBLIC_HOSTNAME!; // "www.example.com"
+const OUR_FAULT = ["missing-input-secret", "invalid-input-secret", "sitekey-secret-mismatch"];
 
 export async function verifyHcaptcha(token: string, remoteIp?: string): Promise<boolean> {
   if (!token) return false;
-
-  const body = new URLSearchParams({ secret: HCAPTCHA_SECRET, response: token });
+  const body = new URLSearchParams({ secret: SECRET, response: token, sitekey: SITE_KEY });
   if (remoteIp) body.set("remoteip", remoteIp);
 
   try {
-    const res = await fetch(VERIFY_URL, {
+    const res = await fetch("https://api.hcaptcha.com/siteverify", {
       method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body,
+      body, // URL-encoded: siteverify does not read JSON
       signal: AbortSignal.timeout(5000), // never hang on a flaky upstream
     });
     if (!res.ok) return false;
-    const data = (await res.json()) as { success?: boolean };
-    return data.success === true;
+    const data = (await res.json()) as {
+      success?: boolean;
+      hostname?: string;
+      "error-codes"?: string[];
+    };
+    const ours = data["error-codes"]?.find((code) => OUR_FAULT.includes(code));
+    if (ours) console.error(`hCaptcha refuses every visitor: ${ours}`); // alert on this one
+    // "not-provided" is what hCaptcha answers while a site sees unusually many challenges.
+    return data.success === true && [HOSTNAME, "not-provided"].includes(data.hostname ?? "");
   } catch {
-    return false; // fail closed: network error, timeout, bad JSON → not verified
+    return false; // network error, timeout, bad JSON → not verified
   }
 }
 ```
@@ -119,16 +166,24 @@ export async function verifyHcaptcha(token: string, remoteIp?: string): Promise<
 | Field | Sent | Notes |
 |---|---|---|
 | `secret` | required | server-only key, never shipped to client |
-| `response` | required | the `h-captcha-response` token |
-| `remoteip` | optional | caller IP for extra signal |
+| `response` | required | the token; works **once**, and only for a short time |
+| `sitekey` | recommended | the key you expect, so a solve for another site is refused |
+| `remoteip` | recommended | the caller's IP, from the header your ingress sets |
+
+As of 2027-01: [verify the response](https://docs.hcaptcha.com/#verify-the-user-response-server-side).
 
 ## 🤖 AI-testability escape hatch
 CAPTCHA is **anti-bot, not auth.** It exists to slow down automated abuse — it does *not* establish who you are. That makes it safe to bypass *verification only* for trusted test automation, while every real security control still runs.
 
-The problem: Playwright / [MCP](../ai-agents/tools-and-mcp.md) agents can't solve hCaptcha, so they can't test login. The fix: a `?debug-ai=true` query param that skips **captcha verification only**, gated behind an env flag so it is **OFF in production**.
+| Test | Use | Why |
+|---|---|---|
+| Browser: Playwright / [MCP](../ai-agents/tools-and-mcp.md), on test or staging | hCaptcha's [test keys](https://docs.hcaptcha.com/#integration-testing-test-keys) | they pass without a puzzle and run the real path; no code of yours changes |
+| The handler alone: a request with no browser | `?debug-ai=true`, behind an env flag that is **OFF in production** | there is no widget to give a token |
+
+- With the test keys `siteverify` answers the hostname `dummy-key-pass`: set `PUBLIC_HOSTNAME` to that there. They let everybody through, so never in production.
+- The bypass does not help a browser: an invisible widget is asked for its token **before** the form is sent.
 
 What the bypass does *not* touch:
-- The widget **still renders** → no DOM drift, tests see the real page.
 - Credentials are **still checked** → wrong password still fails.
 - Rate limits and account lockouts **still apply**.
 - Auth, sessions, CSRF — all unchanged.
@@ -144,22 +199,23 @@ async function checkCaptcha(req: Request, token: string): Promise<boolean> {
   // escape hatch: skip CAPTCHA verification only — auth still runs below
   if (debugBypass) return true;
 
-  return verifyHcaptcha(token, req.headers.get("x-forwarded-for") ?? undefined);
+  return verifyHcaptcha(token, clientIp(req)); // the ingress' header, never a raw X-Forwarded-For
 }
 
 // usage
 async function login(req: Request, creds: Credentials, token: string) {
   if (!(await checkCaptcha(req, token))) {
-    return json({ error: "captcha_failed" }, 400);
+    return json({ error: "captcha_failed" }, 403);
   }
   // credentials, rate limit, lockout, session — all still enforced
   return authenticate(creds);
 }
 ```
 
-Why this is the right shape: the widget keeps rendering so your test exercises the exact production UI; only the unsolvable-by-machine step is short-circuited. See [make your app AI-debuggable](../writing-for-agents/memory-and-mcp.md) for the broader pattern, and [Playwright / tool access](../ai-agents/tools-and-mcp.md) for how agents drive the browser.
+See [make your app AI-debuggable](../writing-for-agents/memory-and-mcp.md) for the broader pattern.
 
 ## Rules
+- **No public form without it.** A new form ships with its captcha in the same PR → [checklist](#-public-site-checklist).
 - **WCAG 3.3.8 (accessible auth):** image-pick passes AA; text/math puzzles fail; never block paste → [accessibility.md](accessibility.md).
 - **Verify server-side, always.** The client token is a claim, not proof.
 - **Fail closed.** Timeout, network error, malformed response → treat as not verified.

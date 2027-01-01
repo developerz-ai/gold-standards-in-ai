@@ -107,4 +107,4 @@ Net: a handful of resources hit every turn → plain tools can still win, the ha
 That's the *cost* side. The *comprehension* side — how a weak client figures out which calls to chain — is [../ai-agents/mcp-docs-for-agents.md](../ai-agents/mcp-docs-for-agents.md).
 
 ## Make your app AI-debuggable
-Captchas block Playwright/MCP browser flows. Add a query-param escape hatch that skips *captcha verification only* (not auth) when present — the widget still renders so screenshots match real users. Credentials, rate limits, lockouts all still apply. Gate behind `ALLOW_AI_DEBUG_LOGIN` so it's off in prod. Details: [../frontend-craft/captcha.md](../frontend-craft/captcha.md).
+Captchas block Playwright/MCP browser flows. On test and staging, run the app with the provider's **test keys**: the widget passes without a puzzle and the browser takes the real path. For a request with no browser, a query-param escape hatch skips *captcha verification only*; credentials, rate limits and lockouts still apply, and `ALLOW_AI_DEBUG_LOGIN` keeps it off in prod. Details: [../frontend-craft/captcha.md](../frontend-craft/captcha.md).

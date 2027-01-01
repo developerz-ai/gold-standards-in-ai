@@ -7,7 +7,7 @@ Cross-cutting concerns that make a UI feel professional and work for real users 
 | [i18n.md](i18n.md) | 🌍 Internationalization |
 | [theming-dark-mode.md](theming-dark-mode.md) | 🌗 Auto theme & dark mode with CSS variables |
 | [dates-money-timezones.md](dates-money-timezones.md) | 🕰️ Per-user timezones · 💰 currency formatting |
-| [captcha.md](captcha.md) | 🛡️ hCaptcha + keeping the app AI-testable |
+| [captcha.md](captcha.md) | 🛡️ **Public forms** — captcha on every one, rate limit, honeypot, CSP, the live check; keeping the app AI-testable |
 | [css-scss-craft.md](css-scss-craft.md) | 💅 CSS3 + SCSS showcase: animations, gradients, tokens, modern CSS |
 | [pwa-offline.md](pwa-offline.md) | 📲 PWA, responsive, web workers & offline-first |
 | [assets-optimization.md](assets-optimization.md) | 🗜️ Optimized images/video/WebP & fonts, optimize-before-commit |
@@ -30,14 +30,14 @@ claude mcp add playwright -- npx -y @playwright/mcp@0.0.86 --headless   # pin ex
 ```
 - The loop becomes **change → screenshot → compare → refine**, not change → hope.
 - Headless runs fine on a [Linux dev VPS](../developer-experience/dev-vps.md) with no display.
-- Pair with an [AI-debug captcha bypass](captcha.md) so the agent can reach authed pages.
+- On test and staging use the [captcha's test keys](captcha.md#-ai-testability-escape-hatch), so the agent can reach authed pages.
 - More on driving browsers as a tool: [../ai-agents/tools-and-mcp.md](../ai-agents/tools-and-mcp.md).
 
 ## The baseline every app ships with
 - **i18n from day one** — even if it's one locale, structure for many.
 - **Auto dark mode** — respect `prefers-color-scheme`, allow an override, persist it.
 - **Locale- and timezone-correct dates & money** — never hardcode a format or assume a timezone.
-- **CAPTCHA where bots hit you** — with an AI-debug escape hatch so [agents can still test the app](../writing-for-agents/memory-and-mcp.md#make-your-app-ai-debuggable).
+- **CAPTCHA where bots hit you** — with test keys on staging so [agents can still test the app](../writing-for-agents/memory-and-mcp.md#make-your-app-ai-debuggable).
 - **Design tokens** — semantic CSS variables, not hardcoded colors.
 - **Responsive + installable** — mobile-first fluid layouts; PWA, web workers, and offline-first where the use case warrants → [pwa-offline.md](pwa-offline.md).
 - **Optimized assets** — WebP/AVIF images, compressed video, subset fonts, optimized *before* commit → [assets-optimization.md](assets-optimization.md).
