@@ -179,7 +179,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [i18n.md](docs/frontend-craft/i18n.md) — 🌍 internationalization
 - [theming-dark-mode.md](docs/frontend-craft/theming-dark-mode.md) — 🌗 auto theme & dark mode
 - [dates-money-timezones.md](docs/frontend-craft/dates-money-timezones.md) — 🕰️ per-user timezones · 💰 money formatting
-- [captcha.md](docs/frontend-craft/captcha.md) — 🛡️ hCaptcha (and keeping the app AI-testable)
+- [captcha.md](docs/frontend-craft/captcha.md) — 🛡️ **public forms** — captcha on every one, rate limit, honeypot, CSP, the live check (and keeping the app AI-testable)
 - [css-scss-craft.md](docs/frontend-craft/css-scss-craft.md) — 💅 CSS3 + SCSS showcase: animations, gradients, tokens
 - [pwa-offline.md](docs/frontend-craft/pwa-offline.md) — 📲 PWA, responsive, web workers & offline-first
 - [assets-optimization.md](docs/frontend-craft/assets-optimization.md) — 🗜️ optimized images/video/WebP & fonts, optimize before commit

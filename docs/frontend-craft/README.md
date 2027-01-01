@@ -7,7 +7,7 @@ Cross-cutting concerns that make a UI feel professional and work for real users 
 | [i18n.md](i18n.md) | 🌍 Internationalization |
 | [theming-dark-mode.md](theming-dark-mode.md) | 🌗 Auto theme & dark mode with CSS variables |
 | [dates-money-timezones.md](dates-money-timezones.md) | 🕰️ Per-user timezones · 💰 currency formatting |
-| [captcha.md](captcha.md) | 🛡️ hCaptcha + keeping the app AI-testable |
+| [captcha.md](captcha.md) | 🛡️ **Public forms** — captcha on every one, rate limit, honeypot, CSP, the live check; keeping the app AI-testable |
 | [css-scss-craft.md](css-scss-craft.md) | 💅 CSS3 + SCSS showcase: animations, gradients, tokens, modern CSS |
 | [pwa-offline.md](pwa-offline.md) | 📲 PWA, responsive, web workers & offline-first |
 | [assets-optimization.md](assets-optimization.md) | 🗜️ Optimized images/video/WebP & fonts, optimize-before-commit |
