@@ -134,7 +134,7 @@ Read 00-philosophy.md first, then only the docs your task needs. With a shell, c
 - [i18n.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/i18n.md): 🌍 internationalization
 - [theming-dark-mode.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/theming-dark-mode.md): 🌗 auto theme & dark mode
 - [dates-money-timezones.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/dates-money-timezones.md): 🕰️ per-user timezones · 💰 money formatting
-- [captcha.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/captcha.md): 🛡️ hCaptcha (and keeping the app AI-testable)
+- [captcha.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/captcha.md): 🛡️ public forms — captcha on every one, rate limit, honeypot, CSP, the live check (and keeping the app AI-testable)
 - [css-scss-craft.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/css-scss-craft.md): 💅 CSS3 + SCSS showcase: animations, gradients, tokens
 - [pwa-offline.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/pwa-offline.md): 📲 PWA, responsive, web workers & offline-first
 - [assets-optimization.md](https://raw.githubusercontent.com/developerz-ai/gold-standards-in-ai/main/docs/frontend-craft/assets-optimization.md): 🗜️ optimized images/video/WebP & fonts, optimize before commit
