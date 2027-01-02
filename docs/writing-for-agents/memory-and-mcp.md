@@ -39,7 +39,7 @@ Memory loads at session start, every session. A poisoned line doesn't need to wi
 | **Project vs user scope** | project facts in project memory; never let one repo's session write into the global user memory |
 
 ## MCP servers — external tools, no tab switching
-MCP (Model Context Protocol) gives the agent native tools for outside systems.
+MCP (Model Context Protocol) gives the agent native tools for outside systems. Work handed over **by another company's agent** is a different protocol → [../ai-agents/a2a.md](../ai-agents/a2a.md).
 
 | Server | The agent can… |
 |---|---|
@@ -102,7 +102,7 @@ Lazy loading isn't free. First touch of a resource usually burns one turn on `de
 - **Let the model batch.** Accept an array — `describe_resource(resources: ["deals", "contacts"])` — one handshake for multi-resource work.
 - **Cache it.** Schemas are stable between deploys; a host that caches `describe_resource` pays once per session, not once per task.
 
-Net: a handful of resources hit every turn → plain tools can still win, the handshake never amortizes. The meta pattern pays off on large or sparsely-used catalogs — exactly where a flat tool list blows the budget.
+Net: a handful of resources hit every turn → plain tools can still win, the handshake never amortizes. The meta pattern pays off on large or sparsely-used catalogs — exactly where a flat tool list blows the budget. When *you* own the client, loading tools by search gets the same saving without the handshake tool → [../ai-agents/context-budget.md](../ai-agents/context-budget.md#-four-ways-to-carry-fewer-tool-bytes).
 
 That's the *cost* side. The *comprehension* side — how a weak client figures out which calls to chain — is [../ai-agents/mcp-docs-for-agents.md](../ai-agents/mcp-docs-for-agents.md).
 

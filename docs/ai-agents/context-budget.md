@@ -142,7 +142,7 @@ export const describe = tool({
 
 export const dispatch = tool({
   description: "Call a resource action with its params.",
-  inputSchema: z.object({ resource: z.string(), action: z.string(), params: z.record(z.unknown()) }),
+  inputSchema: z.object({ resource: z.string(), action: z.string(), params: z.record(z.string(), z.unknown()) }),
   execute: (i) => registry.run(i),
 });
 ```
@@ -170,6 +170,21 @@ Wire-up rules:
 - **`prepareStep` / dynamic tool sets:** narrow the *active* tool set per phase when the phase is unambiguous, but keep the discovery tool present so nothing becomes unreachable.
 - **Descriptions are the routing signal.** They're the part you cannot cut — trim schemas and examples first, never the sentence that tells the model when to reach for the tool.
 - **Every collapse is eval-gated.** If tool-selection accuracy drops, the byte saving doesn't count. It does drop: folding `send` into `task {id}` took one weaker model from 30/43 right first calls to 12/30, and the tools were split again (2026-12).
+
+## 🪶 Four ways to carry fewer tool bytes
+
+**Measure first: under ~10 tools or ~10k tokens of definitions, do nothing.** Numbers are Anthropic's own, on its own tasks (*as of 2027-01*). Repeat them on yours before believing them.
+
+| Technique | Use when | Published result | Costs you |
+|---|---|---|---|
+| **[Tool search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool)**: definitions marked `defer_loading`, found on demand | 10+ tools, or definitions over 10k tokens. Choice gets worse past 30–50 loaded tools | 58 tools took ~55k tokens; search saves 85%. Right tool picked: Opus 4 49% → 74%, Opus 4.5 79.5% → 88.1% | one search step. Keep the 3–5 tools used most loaded |
+| **[Programmatic calling](https://www.anthropic.com/engineering/advanced-tool-use)**: the model writes code that calls tools, and only the result returns | many calls whose raw output nobody reads: sums, filters, joins | 43,588 → 27,297 tokens (−37%) | a sandbox; tools whose output format is documented |
+| **[Code execution over MCP](https://www.anthropic.com/engineering/code-execution-with-mcp)**: servers presented as files of code | very many servers, or large data moving between two of them | 150,000 → 2,000 tokens in one worked example (−98.7%) | a sandbox with limits and monitoring. One example, not an average |
+| **Examples in the definition** | formats and optional fields the schema cannot explain | correct parameters 72% → 90% | **adds** tokens: for the tools that are called wrongly, not all of them |
+
+- **Deferring keeps the prompt cache.** Deferred definitions are not in the cached prefix, and a found tool is appended after it. A deferred tool cannot carry `cache_control`: the request is refused with a 400.
+- **Server or client?** You own the client: tool search. You own only the server: the [split meta-tool surface](tools-and-mcp.md#designing-your-own-mcp-server--the-split-meta-tool-pattern), because you cannot know what a client does.
+- **Names and descriptions are now a search index.** `search_orders` is found by "find an order"; `exec_v2` is not.
 
 ## 🚫 What "never trade capability for tokens" forbids
 
