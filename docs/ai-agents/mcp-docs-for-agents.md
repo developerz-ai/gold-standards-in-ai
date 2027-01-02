@@ -65,11 +65,12 @@ ask for the amount rather than assuming a full one.
 2. read_resource({resource:"payments", action:"list",
                   params:{filters:{customer_id_eq:"<customer.id>", status_eq:"succeeded"}}})
    → payment.id         created >90d ago? → docs://recipes/issue-a-credit-note
-3. Show the user the payment and the amount, and wait for a yes. Then:
+3. Show the user the payment and the amount, and wait for a yes. Then send
+   the amount they approved, in cents:
    delete_resource({resource:"refunds", action:"create", confirmed_by_user:true,
-                    params:{payment_id:"<payment.id>", amount_cents:0,
+                    params:{payment_id:"<payment.id>", amount_cents:<approved amount>,
                             reason:"duplicate|fraudulent|requested_by_customer"}})
-   → refund.id          amount_cents:0 = full refund; else partial, in cents
+   → refund.id          amount_cents:0 refunds EVERYTHING: only after a yes to a full refund
 
 Done when refund.status == "pending".
 
@@ -196,7 +197,7 @@ URI-addressed, delivered through a **tool** so every client gets it.
 ```json
 {
   "name": "docs",
-  "description": "Worked sequences of calls for common tasks on this server; docs({}) lists them.\nReturns short guides with literal, copy-pasteable calls plus the gotchas.\n  docs({})                              -> list all docs\n  docs({q:\"refund a payment\"})          -> search\n  docs({uri:\"docs://recipes/refund\"})   -> read one\nCommon: refund a payment - issue a credit note - find a failed webhook - cancel a subscription",
+  "description": "Worked sequences of calls for common tasks on this server; docs({}) lists them.\nReturns short guides with literal, copy-pasteable calls plus the gotchas.\n  docs({})                              -> list all docs\n  docs({q:\"refund a payment\"})          -> search\n  docs({uri:\"docs://recipes/refund-a-payment\"}) -> read one\nCommon: refund a payment - issue a credit note - find a failed webhook - cancel a subscription",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -360,7 +361,7 @@ The real argument: **markdown needs no render step, so its bytes *are* the outpu
 Structured where a machine reads (frontmatter), prose where the agent reads (body). JSON belongs on the wire (`outputSchema`, `resources/read`) — but its `text` field still carries the markdown.
 
 ### Keep it honest
-- **Fence the calls, replay them in CI.** Extract every `` ` ``-fenced `read_resource({...})`, `write_resource({...})` and `delete_resource({...})` line and run it against seeded fixtures. Rename a param → the test fails in *your* repo, not silently in a customer's agent. Same gate discipline as [../developer-experience/ai-first-cicd.md](../developer-experience/ai-first-cicd.md).
+- **Fence the calls, replay them in CI.** Extract every `` ` ``-fenced `read_resource({...})`, `write_resource({...})` and `delete_resource({...})` call, those spread over several lines too, fill its placeholders and run it against seeded fixtures. Rename a param → the test fails in *your* repo, not silently in a customer's agent. Same gate discipline as [../developer-experience/ai-first-cicd.md](../developer-experience/ai-first-cicd.md).
 - **Lint the links.** Every `docs://` URI in a body must resolve to a file. Dangling URIs send agents in circles.
 - **Live next to the handlers**, in the server repo. Not a wiki, not a CMS, not a database.
 - **One recipe per real intent, not per endpoint.** Derive them from transcripts and support tickets; ~20 covers most traffic.

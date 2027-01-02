@@ -74,11 +74,11 @@ Public, one per origin, read by machines that choose an agent. Required: `name`,
 
 | Case | Answer |
 |---|---|
-| Done at once | a `message`. No task, nothing to store |
+| Done at once | a `message`, no task. If the call changed something, store its outcome for the retry row below |
 | Takes longer than a request | a `task` with the id of the job you already have. Never a second table of states |
 | The client wants to wait | the default: the spec has it wait for a final state. If a proxy would cut the wait, answer `WORKING` early and **say so in your docs** |
 | Needs a person | `INPUT_REQUIRED` with the question, or `AUTH_REQUIRED` with a link |
-| The same `messageId` again | the first result. The network loses answers, and a retry must not pay twice |
+| The same `messageId` again, **from the same caller** | the first result: answers get lost, and a retry must not pay twice. Key the record on tenant + caller + tool + `messageId`, never on `messageId` alone, and check the permission again before replaying. Two strangers may pick the same id |
 | Plain words, and no model on your side | the list of calls this token may make, with one example. Never "invalid request" |
 | A file, or a feature you do not serve | the protocol's own error (`ContentTypeNotSupported`, `UnsupportedOperation`), never silence |
 
@@ -112,7 +112,7 @@ With a framework: [Ultimate](https://github.com/developerz-ai/ultimate) serves b
 - [ ] No token, a wrong token and an expired one: `401` before the body is read
 - [ ] The same token gets the same answer over MCP and A2A, allowed and refused
 - [ ] Another tenant's task id reads exactly like an id that never existed
-- [ ] The same `messageId` twice has one effect
+- [ ] The same `messageId` twice from one caller has one effect; from two callers, two effects and two answers
 - [ ] `A2A-Version` missing or unknown: `VersionNotSupported`, naming the version you speak
 - [ ] Every capability declared `false` is refused by name
 - [ ] One audit row per call: which token, which tool, which outcome

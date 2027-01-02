@@ -62,7 +62,7 @@ The [changelog](https://modelcontextprotocol.io/specification/2026-07-28/changel
 
 | Changed | Do |
 |---|---|
-| No sessions: `initialize` and `Mcp-Session-Id` are gone, each request names its version in `_meta` | keep no state per connection. Any replica answers any call, and a redeploy drops nobody |
+| No sessions: `initialize` and `Mcp-Session-Id` are gone, each request names its version in `_meta` | keep no state per connection: any replica answers any new request, before and after a redeploy. A response still streaming is cut all the same, so drain it first |
 | `server/discover` is required, and carries `instructions` | serve it beside `initialize`, from one source |
 | Lists carry `ttlMs` and `cacheScope` | `private` whenever the list depends on the caller. A shared cache would show one user's tools to another |
 | `tools/list` has a deterministic order | sort it. A shuffled list is a [cold prompt cache](context-budget.md#-order-the-prompt-by-what-changes-not-by-what-reads-well) for every client |
