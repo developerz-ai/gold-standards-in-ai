@@ -45,6 +45,7 @@ No shell? Give it one URL: `https://raw.githubusercontent.com/developerz-ai/gold
 | Leave an agent running overnight | [long runs](docs/ai-agents/long-runs.md) · [the done judge](docs/ai-agents/done-judge.md) · [the shell tool](docs/ai-agents/shell-tool.md) |
 | Build a CLI, a gem or a native binary | [CLI design](docs/architecture/cli-design.md) · [Ruby gems](docs/stack/ruby-gems.md) · [C++23](docs/stack/cpp23.md) |
 | Build AI agents | [docs/ai-agents/](docs/ai-agents/README.md) · [freedom & access](docs/ai-agents/agent-work-limits.md) |
+| Let another company's agent hand yours work | [a2a.md](docs/ai-agents/a2a.md) — how sign-in works, the public card, tasks |
 | Ship an MCP server others' agents can actually use | [mcp-docs-for-agents.md](docs/ai-agents/mcp-docs-for-agents.md) · [write safety + directory-ready](docs/ai-agents/mcp-write-safety.md) |
 | Deploy & operate | [docs/infrastructure/](docs/infrastructure/README.md) |
 | Polish the frontend | [docs/frontend-craft/](docs/frontend-craft/README.md) |
@@ -150,6 +151,7 @@ Distributed systems, the algorithms and data structures behind them, and the too
 - [multi-agent-ops.md](docs/ai-agents/multi-agent-ops.md) — 🧰 **many agents, one machine** — memory ledger, **workers = min(CPU, memory)**, shared vs dedicated-CI mode, core cap, PSI, branch/image hygiene, verify `main` after merge
 - [tools-and-mcp.md](docs/ai-agents/tools-and-mcp.md) — 🔧 tool design + MCP integration
 - [mcp-docs-for-agents.md](docs/ai-agents/mcp-docs-for-agents.md) — 📖 **teach *their* agent to use *your* MCP server** — recipes as advice not scripts, the `docs` tool, editable markdown
+- [a2a.md](docs/ai-agents/a2a.md) — 🤝 **A2A: another company's agent hands yours work** — how sign-in works, the public card, tasks, one permission system shared with MCP
 - [mcp-write-safety.md](docs/ai-agents/mcp-write-safety.md) — 🛡️ **MCP writes hosts trust** — read/write/delete split + annotations, `live:false` previews, required `confirmed_by_user` on destructive commits
 - [agent-work-limits.md](docs/ai-agents/agent-work-limits.md) — 🔓 **freedom + access** — never cap the work, stall-fence instead, diagnose the terminator
 - [maintainer-token-spend.md](docs/ai-agents/maintainer-token-spend.md) — 🪙 **AI-maintainer token spend** — measure by lane, no-op schedules, same-input reruns, cadence, why a cap is the wrong tool

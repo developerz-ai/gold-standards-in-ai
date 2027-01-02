@@ -37,7 +37,7 @@ You can't know who connects. Assume nothing:
 |---|---|
 | `resources/` reach the model | many clients only offer them for a *human* to attach |
 | `prompts/` are reachable | user-invoked slash commands in most clients |
-| `instructions` (from `initialize`) is injected | Claude Code does it; plenty don't |
+| `instructions` (from `server/discover`, or `initialize` before the 2026-07-28 spec) is injected | Claude Code does it; plenty don't |
 | skills exist client-side | you can't install a file on their machine |
 | the model plans across turns | it pattern-matches the nearest example |
 
@@ -59,15 +59,18 @@ Older than that refunds just fail — issue a credit note instead
 (docs://recipes/issue-a-credit-note). Partial refunds are common here:
 ask for the amount rather than assuming a full one.
 
-1. manage({resource:"customers", action:"list", filters:{email_eq:"<EMAIL>"}})
+1. read_resource({resource:"customers", action:"list", params:{filters:{email_eq:"<EMAIL>"}}})
    → customer.id        empty? wrong email — stop and ask, don't guess
    skip if you already have customer.id
-2. manage({resource:"payments", action:"list", filters:{customer_id_eq:"<customer.id>", status_eq:"succeeded"}})
+2. read_resource({resource:"payments", action:"list",
+                  params:{filters:{customer_id_eq:"<customer.id>", status_eq:"succeeded"}}})
    → payment.id         created >90d ago? → docs://recipes/issue-a-credit-note
-3. manage({resource:"refunds", action:"create",
-           params:{payment_id:"<payment.id>", amount_cents:0,
-                   reason:"duplicate|fraudulent|requested_by_customer"}})
-   → refund.id          amount_cents:0 = full refund; else partial, in cents
+3. Show the user the payment and the amount, and wait for a yes. Then send
+   the amount they approved, in cents:
+   delete_resource({resource:"refunds", action:"create", confirmed_by_user:true,
+                    params:{payment_id:"<payment.id>", amount_cents:<approved amount>,
+                            reason:"duplicate|fraudulent|requested_by_customer"}})
+   → refund.id          amount_cents:0 refunds EVERYTHING: only after a yes to a full refund
 
 Done when refund.status == "pending".
 
@@ -92,6 +95,8 @@ Why each part earns its place:
 | one branch per step | the common failure, *before* it fires the call |
 | `Done when` | it knows to stop instead of retrying |
 | Tips | the judgment a schema can't carry |
+
+The refund goes through `delete_resource` because that is the door for what can't be taken back, whatever the action is called → [mcp-write-safety.md](mcp-write-safety.md#-split-the-dispatcher-by-effect-never-by-entity).
 
 Never `$1`, `{{var}}`, or "call the list action filtering by email" — each needs a reasoning step you're trying to avoid.
 
@@ -141,15 +146,15 @@ Use when a customer says they were charged more than once for the same thing.
 For a single known charge use docs://recipes/refund-a-payment instead.
 Refunds are irreversible — confirm the list with the user before step 5.
 
-1. manage({resource:"customers", action:"list", filters:{email_eq:"<EMAIL>"}})
+1. read_resource({resource:"customers", action:"list", params:{filters:{email_eq:"<EMAIL>"}}})
    → customer.id
    Empty? Wrong email. Stop and ask — don't fall back to searching by name,
    names aren't unique here.
    More than one match? Stop, show them, let the user pick.
 
-2. manage({resource:"payments", action:"list",
-           filters:{customer_id_eq:"<customer.id>", status_eq:"succeeded"},
-           sort:"-created_at", per_page:100})
+2. read_resource({resource:"payments", action:"list",
+                  params:{filters:{customer_id_eq:"<customer.id>", status_eq:"succeeded"},
+                          sort:"-created_at", per_page:100}})
    → payments[]
    has_more: true? Call again with page:<n+1> and merge the results.
    Stop after 5 pages (500 payments) and tell the user which date range
@@ -164,8 +169,8 @@ Refunds are irreversible — confirm the list with the user before step 5.
    confirmation. This is the last reversible moment.
 
 5. For each confirmed duplicate payment.id:
-     manage({resource:"refunds", action:"create",
-             params:{payment_id:"<payment.id>", amount_cents:0, reason:"duplicate"}})
+     delete_resource({resource:"refunds", action:"create", confirmed_by_user:true,
+                      params:{payment_id:"<payment.id>", amount_cents:0, reason:"duplicate"}})
    → refund.id
    One at a time, not in parallel — refunds are rate-limited to 10/min.
    REFUND_WINDOW_EXPIRED on one? Skip it, note it, keep going with the rest,
@@ -192,7 +197,7 @@ URI-addressed, delivered through a **tool** so every client gets it.
 ```json
 {
   "name": "docs",
-  "description": "How to use this server. Call docs({}) first if unsure how to sequence calls.\nReturns short guides with literal, copy-pasteable calls plus the gotchas.\n  docs({})                              -> list all docs\n  docs({q:\"refund a payment\"})          -> search\n  docs({uri:\"docs://recipes/refund\"})   -> read one\nCommon: refund a payment - issue a credit note - find a failed webhook - cancel a subscription",
+  "description": "Worked sequences of calls for common tasks on this server; docs({}) lists them.\nReturns short guides with literal, copy-pasteable calls plus the gotchas.\n  docs({})                              -> list all docs\n  docs({q:\"refund a payment\"})          -> search\n  docs({uri:\"docs://recipes/refund-a-payment\"}) -> read one\nCommon: refund a payment - issue a credit note - find a failed webhook - cancel a subscription",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -222,7 +227,7 @@ REFERENCE (look this up)
 
 RESOURCES (act on these)
   customers, payments, refunds, credit_notes, subscriptions, webhooks
-  → manage({resource:"payments", action:"list", filters:{...}})
+  → read_resource({resource:"payments", action:"list", params:{filters:{...}}})
   → describe_resource({resource:"payments"}) for fields and enums
 ```
 
@@ -318,7 +323,7 @@ Use when the customer wants money back and the charge is under 90 days old.
 Older than that refunds just fail — issue a credit note instead
 (docs://recipes/issue-a-credit-note).
 
-1. `manage({resource:"customers", action:"list", filters:{email_eq:"<EMAIL>"}})`
+1. `read_resource({resource:"customers", action:"list", params:{filters:{email_eq:"<EMAIL>"}}})`
    → customer.id — empty? wrong email, stop and ask
 ...
 
@@ -356,7 +361,7 @@ The real argument: **markdown needs no render step, so its bytes *are* the outpu
 Structured where a machine reads (frontmatter), prose where the agent reads (body). JSON belongs on the wire (`outputSchema`, `resources/read`) — but its `text` field still carries the markdown.
 
 ### Keep it honest
-- **Fence the calls, replay them in CI.** Extract every `` ` ``-fenced `manage({...})` line and run it against seeded fixtures. Rename a param → the test fails in *your* repo, not silently in a customer's agent. Same gate discipline as [../developer-experience/ai-first-cicd.md](../developer-experience/ai-first-cicd.md).
+- **Fence the calls, replay them in CI.** Extract every `` ` ``-fenced `read_resource({...})`, `write_resource({...})` and `delete_resource({...})` call, those spread over several lines too, fill its placeholders and run it against seeded fixtures. Rename a param → the test fails in *your* repo, not silently in a customer's agent. Same gate discipline as [../developer-experience/ai-first-cicd.md](../developer-experience/ai-first-cicd.md).
 - **Lint the links.** Every `docs://` URI in a body must resolve to a file. Dangling URIs send agents in circles.
 - **Live next to the handlers**, in the server repo. Not a wiki, not a CMS, not a database.
 - **One recipe per real intent, not per endpoint.** Derive them from transcripts and support tickets; ~20 covers most traffic.
@@ -376,7 +381,7 @@ Same architecture — a skill *is* progressive disclosure (description in the sy
 | Carries scripts/files | yes | text only |
 | Round-trip | none — it's a file read | one call |
 
-- **Your own agents + your own server** → **skills.** Cheaper and simpler; skip the fourth tool. See [../writing-for-agents/skills-commands-agents.md](../writing-for-agents/skills-commands-agents.md).
+- **Your own agents + your own server** → **skills.** Cheaper and simpler; skip the `docs` tool. See [../writing-for-agents/skills-commands-agents.md](../writing-for-agents/skills-commands-agents.md).
 - **Clients you don't control** (customers, third-party agents, non-Claude models) → **the tool.** The only channel you own, and the only one that stays in sync with the deployed API.
 - **Both** → one folder of markdown, CI-tested; generate the skill files *and* serve them from `docs`.
 
@@ -388,7 +393,7 @@ Same architecture — a skill *is* progressive disclosure (description in the sy
 
 - [ ] `docs({})` works with no args and returns the map
 - [ ] Tool description ≤1k chars, entry-point call on line 1, 3–5 common recipe titles listed
-- [ ] Same titles in `initialize.instructions` (upgrade, not a dependency)
+- [ ] Same titles in `instructions`, in both `server/discover` and `initialize` (upgrade, not a dependency)
 - [ ] Every recipe opens with "use when" and names the alternative
 - [ ] Literal calls, `→ gives`, inline enums, one branch per step, `Done when`
 - [ ] Every loop bounded with a max + what to do at the max
@@ -397,7 +402,7 @@ Same architecture — a skill *is* progressive disclosure (description in the sy
 - [ ] Search inlines the top hit; a miss returns nearest + `docs({})`
 - [ ] Every error carries a `docs://` URI
 - [ ] Same URIs mirrored on `resources/list` + `resources/read`
-- [ ] Other tools' descriptions end with "start with `docs({q:...})`"
+- [ ] No description tells the model what to call first: `docs` is found by what it says it returns
 - [ ] One markdown file per doc, body served verbatim, hot-reloaded
 - [ ] CI replays every fenced call; link-lint every `docs://` URI
 

@@ -40,7 +40,7 @@
 - **`${VAR:-default}` for anything environment-dependent.** Staff URL, region, base URL: default to prod/public, let a dev override to localhost. No fork of the file per box.
 - **Every `${VAR}` you introduce goes in `.env.example`** the same commit, exactly like a runtime env var. An agent that can't tell *which* variable is missing burns a turn guessing.
 - **`http` for hosted, `stdio` for local binaries.** `stdio` servers must be installable by one command (`npx -y …`, a `bin/` tool, a released binary) — if setup takes a page of instructions, wrap it in `bin/setup` first.
-- **Pin every `stdio` package to an exact version.** `npx -y pkg@latest` runs whatever was published last, on every dev box, with every `${VAR}` in its `env` block and your shell's reach — a hijacked maintainer account is code execution on all of them. Exact version (`@1.4.2`, no `^`/`latest`); bump in a PR like any dependency, reading the changelog. Same for `bunx`/`uvx`. `http` servers are the vendor's deploy — nothing to pin, but the token you send them is scoped (→ [../infrastructure/secrets.md](../infrastructure/secrets.md#-agent-identities--its-own-accounts-never-yours)).
+- **Pin every `stdio` package to an exact version.** `npx -y pkg@latest` runs whatever was published last, on every dev box, with every `${VAR}` in its `env` block and your shell's reach — a hijacked maintainer account is code execution on all of them. Exact version (`@1.4.2`, no `^`/`latest`); bump in a PR like any dependency, reading the changelog. Same for `bunx`/`uvx`. The one `@latest` above, `ulsp`, is a package we publish ourselves: in your repo, pin it too. `http` servers are the vendor's deploy — nothing to pin, but the token you send them is scoped (→ [../infrastructure/secrets.md](../infrastructure/secrets.md#-agent-identities--its-own-accounts-never-yours)).
 - **`.mcp.json` changes are reviewed like code that runs on every box** — because it is. A new server or a changed `command`/`url` in a PR is a supply-chain change → [../ai-agents/untrusted-input.md](../ai-agents/untrusted-input.md#-repo-config-is-executable-surface).
 - **Name servers for what they reach**, not the vendor: `db-gateway`, `ui-debugger`, `app-admin`. Tool names surface to the model as `mcp__<server>__<tool>` — the server name is prompt real estate.
 
@@ -90,9 +90,9 @@ Without that, the agent either ignores the server or points it somewhere it shou
 ## Gotchas (each one has cost a real session)
 
 - **A remote OAuth flow "hangs" on a headless box** — the callback is `localhost` on a machine you're SSH'd into. Paste the callback URL into the server's `complete_authentication` tool instead.
-- **In-memory MCP sessions die on redeploy.** If the server is yours and it drops sessions, the agent sees a mystery 401 — say so in the skill.
-- **`tools/list` is not free to re-fetch.** Cache the tool list per session; HTTP streamable transports dislike repeated listing.
-- **A server that's down must degrade, not block.** Agents building on MCP should `try/catch` the connection and continue with local tools ([tools-and-mcp](../ai-agents/tools-and-mcp.md)).
+- **In-memory MCP sessions die on redeploy**, and the agent sees a mystery 401. Your own server: serve the 2026-07-28 revision, which has no sessions ([what changed](../ai-agents/tools-and-mcp.md#-what-mcp-2026-07-28-changed)). Somebody else's: say so in the skill.
+- **`tools/list` is not free to re-fetch.** Cache it for the `ttlMs` the server sends, else per session.
+- **A server that's down is named, never skipped in silence.** A coding client starts without it, and the agent then reports "no errors in Sentry" about a server it never reached: have it check which servers connected. An agent you build retries, then fails the run ([tools-and-mcp](../ai-agents/tools-and-mcp.md#local-tools-vs-mcp-tools)).
 
 ## Allow the tools you trust
 

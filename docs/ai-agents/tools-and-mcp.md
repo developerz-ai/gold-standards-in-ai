@@ -1,6 +1,6 @@
 # 🔧 Tools & MCP for Agents
 
-Tools are how an agent acts on the world. MCP is how it reaches systems you don't own the code for. The principle from the [philosophy](../00-philosophy.md): **the more the agent can reach, the more it solves end-to-end.**
+Tools are how an agent acts on the world. MCP is how it reaches systems you don't own the code for. [A2A](a2a.md) is how an agent you don't own hands yours work. The principle from the [philosophy](../00-philosophy.md): **the more the agent can reach, the more it solves end-to-end.**
 
 **Every tool you define is re-sent on every step.** Design the surface lazily — constant-size discovery, `{}`-callable reads, chunked results behind a handle — with runnable `tool()` examples in [context-budget.md](context-budget.md#-writing-lazy-tools-vercel-ai-sdk). And never let a lazy surface cost the agent a capability → [agent-work-limits.md](agent-work-limits.md).
 
@@ -40,6 +40,10 @@ Errors add three more, so the agent recovers instead of guessing:
   "stop": "credit note also fails → stop and report",
   "next": "docs://recipes/issue-a-credit-note" }
 ```
+**Bad arguments are a tool result with `isError: true`, not a protocol error.** The model reads a result and corrects the call; many clients keep a protocol error from it. Name the field, what came and one valid value.
+
+**Bound the answer, and say how to get the rest.** Claude Code caps a tool result at 25,000 tokens by default. Page it, filter it, or offer `response_format: "concise" | "detailed"`: in [Anthropic's example](https://www.anthropic.com/engineering/writing-tools-for-agents) the concise answer is 72 tokens and the detailed one 206. Concise drops the ids the next call needs, so say that in the parameter's description.
+
 When the server ships recipes, `next` on an error is the `docs://` URI that fixes it → [mcp-docs-for-agents.md](mcp-docs-for-agents.md).
 
 ## Connecting an MCP server (HTTP)
@@ -51,7 +55,21 @@ const mcp = await createMCPClient({
 });
 const tools = await mcp.tools();   // cache these; don't re-fetch every call
 ```
-Retry the connection with backoff; cache the tool list (HTTP streamable transports dislike repeated `tools/list`).
+Retry the connection with backoff. Cache the tool list: for `ttlMs` when the server sends one, else for the session.
+
+## 📡 What MCP 2026-07-28 changed
+The [changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog), as it reaches a server author (*as of 2027-01*). Serve both eras until your clients have moved.
+
+| Changed | Do |
+|---|---|
+| No sessions: `initialize` and `Mcp-Session-Id` are gone, each request names its version in `_meta` | keep no state per connection: any replica answers any new request, before and after a redeploy. A response still streaming is cut all the same, so drain it first |
+| `server/discover` is required, and carries `instructions` | serve it beside `initialize`, from one source |
+| Lists carry `ttlMs` and `cacheScope` | `private` whenever the list depends on the caller. A shared cache would show one user's tools to another |
+| `tools/list` has a deterministic order | sort it. A shuffled list is a [cold prompt cache](context-budget.md#-order-the-prompt-by-what-changes-not-by-what-reads-well) for every client |
+| `Mcp-Method` and `Mcp-Name` headers mirror the body | refuse a mismatch: a proxy may have routed on the header |
+| Roots, sampling, logging and the HTTP+SSE transport are deprecated | build nothing new on them |
+| Client ID Metadata Documents replace dynamic client registration | accept both for now; clients must check `iss` on the callback |
+| Tasks moved to an extension | a tool that answers a handle to poll works in every client |
 
 ## High-value MCP servers to wire up
 | Server | The agent gains |
@@ -81,7 +99,7 @@ Annotations, `live: false` previews and the `confirmed_by_user` gate: [mcp-write
 
 Push composition into **params** (`filters`, `sort`, `fields`, `include`, `page`) not into more tools. Full rationale, the cost table, and auth/whitelisting rules: [../writing-for-agents/memory-and-mcp.md](../writing-for-agents/memory-and-mcp.md#building-mcp-servers--few-parameterized-tools-beat-many).
 
-A constant surface isn't enough on its own — a weaker client still has to *figure out* which calls to chain. Ship a fourth `docs` tool that serves plain-text recipes: [mcp-docs-for-agents.md](mcp-docs-for-agents.md).
+A constant surface isn't enough on its own — a weaker client still has to *figure out* which calls to chain. Ship one more tool, `docs`, that serves plain-text recipes: [mcp-docs-for-agents.md](mcp-docs-for-agents.md).
 
 ## Audited capability access (the gateway pattern)
 Giving an agent access ≠ handing it credentials. Put a gateway between the agent and the sensitive system. Real example: a Rust DB-gateway MCP ([`db-mcp-gateway`](https://github.com/developerz-ai/db-mcp-gateway)) where:
